@@ -10,10 +10,11 @@ export interface JiraIssue {
   labels: string[];
 }
 
-export async function getIssue(issueKey: string): Promise<JiraIssue | undefined> {
-  const res = await api
-    .asApp()
-    .requestJira(route`/rest/api/3/issue/${issueKey}?fields=summary,description,issuetype,status,labels`);
+export async function getIssue(issueKey: string, asUser = false): Promise<JiraIssue | undefined> {
+  const client = asUser ? api.asUser() : api.asApp();
+  const res = await client.requestJira(
+    route`/rest/api/3/issue/${issueKey}?fields=summary,description,issuetype,status,labels`,
+  );
   if (res.status === 404) return undefined;
   if (!res.ok) throw new Error(`Jira get issue ${issueKey} failed: ${res.status} ${await res.text()}`);
   const json = (await res.json()) as {

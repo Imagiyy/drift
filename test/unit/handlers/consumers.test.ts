@@ -1,5 +1,6 @@
 import { InvocationError, InvocationErrorCode } from '@forge/events';
 import { describe, expect, it } from 'vitest';
+import { briefConsumer } from '../../../src/handlers/consumers/brief';
 import { checkIssueConsumer } from '../../../src/handlers/consumers/checkIssue';
 import { indexPageConsumer } from '../../../src/handlers/consumers/indexPage';
 import { retryFor } from '../../../src/handlers/consumers/retry';
@@ -34,5 +35,10 @@ describe('consumer retry and error handling', () => {
     mockRequestJira.mockRejectedValueOnce(new Error('503 Service Unavailable'));
     const chkErr = await checkIssueConsumer({ body: { issueKey: 'PAY-1' } } as never);
     expect(chkErr).toBeInstanceOf(InvocationError);
+
+    mockRequestJira.mockRejectedValueOnce(new Error('429 RATE_LIMIT_EXCEEDED'));
+    const briefErr = await briefConsumer({ body: { issueKey: 'PAY-1' } } as never);
+    expect(briefErr).toBeInstanceOf(InvocationError);
   });
 });
+

@@ -9,9 +9,12 @@ export const checkIssueAction = (payload: ActionPayload) =>
     const issueKey = str(payload.issueKey, 64).toUpperCase();
     if (!/^[A-Z][A-Z0-9_]+-\d+$/.test(issueKey)) return { error: `"${issueKey}" is not a valid issue key.` };
     const [outcome, existing] = await Promise.all([
-      checkIssue(issueKey, { post: false }),
+      checkIssue(issueKey, { post: false, asUser: true }),
       repo.listFindings('jira', issueKey),
     ]);
+    if (outcome.status === 'skipped' && outcome.reason === 'issue not found') {
+      return { issueKey, status: outcome.status, reason: outcome.reason, findings: [], previouslyReported: [] };
+    }
     return {
       issueKey,
       status: outcome.status,

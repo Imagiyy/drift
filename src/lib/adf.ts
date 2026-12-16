@@ -66,3 +66,119 @@ export function buildFindingsComment(findings: CommentFinding[]): object {
     ],
   };
 }
+
+export interface BriefCommentInput {
+  issueKey: string;
+  summary: string;
+  conflicts: Array<{ verdict: 'conflict' | 'risk'; statement: string; explanation: string }>;
+  decisions: Array<{
+    statement: string;
+    relevance: string;
+    pageTitle: string;
+    pageUrl: string;
+    ownerAccountId?: string;
+  }>;
+  openQuestions: string[];
+  recommendedActions: string[];
+}
+
+export function buildContextBriefComment(brief: BriefCommentInput): object {
+  const content: object[] = [
+    {
+      type: 'panel',
+      attrs: { panelType: brief.conflicts.some((c) => c.verdict === 'conflict') ? 'warning' : 'info' },
+      content: [
+        para(strong(`Drift Context Brief for ${brief.issueKey}`)),
+        para(text(brief.summary)),
+      ],
+    },
+  ];
+
+  if (brief.conflicts.length > 0) {
+    content.push(para(strong('Potential Conflicts & Risks')));
+    content.push({
+      type: 'bulletList',
+      content: brief.conflicts.map((c) => ({
+        type: 'listItem',
+        content: [
+          para(strong(c.verdict === 'conflict' ? '⛔ Conflict: ' : '⚠️ Risk: '), text(c.statement)),
+          para(text(c.explanation)),
+        ],
+      })),
+    });
+  }
+
+  if (brief.decisions.length > 0) {
+    content.push(para(strong('Relevant Documented Decisions')));
+    content.push({
+      type: 'bulletList',
+      content: brief.decisions.map((d) => ({
+        type: 'listItem',
+        content: [
+          para(
+            text(`${d.statement} (`),
+            link(d.pageTitle, d.pageUrl),
+            text(d.ownerAccountId ? `, owner: ${d.ownerAccountId})` : ')'),
+          ),
+          para(text(d.relevance)),
+        ],
+      })),
+    });
+  }
+
+  if (brief.openQuestions.length > 0) {
+    content.push(para(strong('Open Questions')));
+    content.push({
+      type: 'bulletList',
+      content: brief.openQuestions.map((q) => ({ type: 'listItem', content: [para(text(q))] })),
+    });
+  }
+
+  if (brief.recommendedActions.length > 0) {
+    content.push(para(strong('Recommended Next Steps')));
+    content.push({
+      type: 'bulletList',
+      content: brief.recommendedActions.map((a) => ({ type: 'listItem', content: [para(text(a))] })),
+    });
+  }
+
+  return { type: 'doc', version: 1, content };
+}
+
+export interface DoneConflictItem {
+  decisionStatement: string;
+  pageTitle: string;
+  pageUrl: string;
+  findingId: string;
+}
+
+export function buildDoneConflictPromptComment(issueKey: string, conflicts: DoneConflictItem[]): object {
+  return {
+    type: 'doc',
+    version: 1,
+    content: [
+      {
+        type: 'panel',
+        attrs: { panelType: 'warning' },
+        content: [
+          para(strong(`${issueKey} moved to Done with ${conflicts.length} open decision conflict${conflicts.length > 1 ? 's' : ''}.`)),
+          para(
+            text(
+              'If this work intentionally changed the team convention, please update the linked Confluence decision page so Drift stays accurate (or resolve the finding in the Drift panel).',
+            ),
+          ),
+        ],
+      },
+      {
+        type: 'bulletList',
+        content: conflicts.map((c) => ({
+          type: 'listItem',
+          content: [
+            para(text(c.decisionStatement), text(' — '), link(c.pageTitle, c.pageUrl)),
+            para(text(`Finding ${c.findingId}`, [{ type: 'code' }])),
+          ],
+        })),
+      },
+    ],
+  };
+}

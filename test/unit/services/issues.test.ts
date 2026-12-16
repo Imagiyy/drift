@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { checkIssue } from '../../../src/services/issues';
+import { checkIssue, promptDecisionUpdateOnDone } from '../../../src/services/issues';
 import { resetSettingsCache } from '../../../src/services/settings';
 import { makeDecision } from '../../helpers/factories';
 import { mockChat, mockExecuteRaw, mockPrepare, mockRequestJira } from '../../helpers/forgeMocks';
@@ -168,4 +168,68 @@ describe('checkIssue idempotency and comment modes', () => {
     if (outcome.status === 'flagged') expect(outcome.posted).toBe(1);
     expect(commentCount).toBe(0);
   });
+
+  it('prompts once when an issue with an open conflict moves to Done', async () => {
+    const d1 = makeDecision({ id: 'd-1', statement: 'Billing must never call Ledger directly' });
+    let commentCount = 0;
+    let prompted = false;
+
+    mockRequestJira.mockImplementation(async (_url: string, init?: { method?: string }) => {
+      if (init?.method === 'POST') {
+        commentCount++;
+        return { ok: true, status: 201, text: async () => '' };
+      }
+      return { ok: true, status: 404 };
+    });
+
+    mockPrepare.mockImplementation((query?: string) => {
+      const bound = {
+        execute: vi.fn(async () => {
+          if (query?.includes('FROM findings')) {
+            return {
+              rows: [
+                {
+                  id: 'f-1',
+                  target_type: 'jira',
+                  target_id: 'PAY-3',
+                  decision_id: 'd-1',
+                  decision_statement: d1.statement,
+                  verdict: 'conflict',
+                  explanation: 'Direct call',
+                  suggestion: '',
+                  confidence: 0.9,
+                  status: 'open',
+                  resolved_by: '',
+                  created_at: '2026-12-16 00:00:00',
+                },
+              ],
+            };
+          }
+          if (query?.includes('FROM audit')) {
+            return {
+              rows: prompted
+                ? [{ id: 'a-1', action: 'issue.done_prompted', target_type: 'jira', target_id: 'PAY-3' }]
+                : [],
+            };
+          }
+          if (query?.includes('FROM decisions')) return { rows: [d1] };
+          if (query?.includes('INSERT INTO audit')) {
+            prompted = true;
+            return { rows: [] };
+          }
+          return { rows: [] };
+        }),
+      };
+      return { bindParams: vi.fn(() => bound), execute: bound.execute };
+    });
+
+    const first = await promptDecisionUpdateOnDone('PAY-3');
+    expect(first).toEqual({ status: 'prompted', count: 1 });
+    expect(commentCount).toBe(1);
+
+    const second = await promptDecisionUpdateOnDone('PAY-3');
+    expect(second).toEqual({ status: 'skipped' });
+    expect(commentCount).toBe(1);
+  });
 });
+
