@@ -91,3 +91,4 @@ export async function updateSettings(patch: Partial<Settings>, actorAccountId = 
 export function resetSettingsCache(): void {
   cached = undefined;
 }
+

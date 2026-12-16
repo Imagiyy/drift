@@ -28,3 +28,4 @@ DRIFT_EVAL_URL=https://... npm run eval -- --live
 1. Add a page to `eval/golden/pages.json` with a realistic `storage` HTML body and `expectedDecisions` (each with a verbatim `source_quote`).
 2. Add an issue to `eval/golden/issues.json` with `expectedVerdict` (`conflict` | `risk` | `none`) and `expectedPageId` (or `null` for controls).
 3. Run `npm run eval` and review `eval/reports/latest.md`.
+

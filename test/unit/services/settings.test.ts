@@ -52,3 +52,4 @@ describe('settings service', () => {
     expect(calls.some((args) => args.includes('settings.updated') && args.includes('acc-123'))).toBe(true);
   });
 });
+

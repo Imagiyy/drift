@@ -11,3 +11,4 @@
 ## Latest Offline Baseline
 - **Extraction vetting:** Precision `1.000`, Recall `1.000` (21/21 expected decisions kept, 30/30 adversarial hallucinated/low-confidence decoys rejected)
 - **Issue retrieval & vetting:** Precision `1.000`, Recall `1.000` (15/15 target decisions ranked in top-20 candidates, 10/10 controls unflagged)
+

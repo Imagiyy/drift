@@ -15,3 +15,4 @@ export function isExpired(updatedAt: number | string, ttlMs: number, nowMs: numb
   if (!Number.isFinite(ts)) return true;
   return nowMs - ts >= ttlMs;
 }
+

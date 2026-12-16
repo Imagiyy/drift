@@ -83,3 +83,4 @@ describe('detectAndMarkSupersessions', () => {
     expect(boundCalls.some((args) => args[0] === 'new-kafka' && args[1] === 'old-rest')).toBe(true);
   });
 });
+

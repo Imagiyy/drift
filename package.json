@@ -16,14 +16,19 @@
   "license": "MIT",
   "dependencies": {
     "@forge/api": "^8.6.1",
+    "@forge/bridge": "^7.5.1",
     "@forge/events": "^3.0.13",
     "@forge/llm": "^1.1.2",
+    "@forge/react": "^12.6.2",
+    "@forge/resolver": "^2.0.2",
     "@forge/sql": "^4.0.13",
+    "react": "^18.3.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
     "eslint": "^10.17.0",
     "prettier": "^3.10.3",
     "typescript": "^6.0.3",

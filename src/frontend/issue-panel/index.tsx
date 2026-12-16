@@ -1,0 +1,115 @@
+import { invoke } from '@forge/bridge';
+import ForgeReconciler, {
+  Button,
+  EmptyState,
+  Inline,
+  SectionMessage,
+  Spinner,
+  Stack,
+  Text,
+  useProductContext,
+} from '@forge/react';
+import React, { useState } from 'react';
+import type { PanelFindingView } from '../../handlers/resolvers/issuePanel';
+import { FindingCard } from '../shared/components/FindingCard';
+import { useResolver } from '../shared/hooks/useResolver';
+
+interface ListResponse {
+  issueKey: string;
+  findings: PanelFindingView[];
+}
+
+function IssuePanelApp() {
+  const context = useProductContext();
+  const issueKey = (context?.extension as { issue?: { key?: string } } | undefined)?.issue?.key;
+  const { data, loading, error, reload } = useResolver<ListResponse>('listFindings', { issueKey }, Boolean(issueKey));
+  const [busyId, setBusyId] = useState<string | undefined>(undefined);
+  const [rechecking, setRechecking] = useState(false);
+  const [notice, setNotice] = useState<string | undefined>(undefined);
+
+  if (!context || !issueKey) {
+    return (
+      <Inline space="space.100" alignBlock="center">
+        <Spinner size="small" />
+        <Text>Loading Drift findings...</Text>
+      </Inline>
+    );
+  }
+
+  const handleAction = async (findingId: string, status: 'dismissed' | 'resolved') => {
+    setBusyId(findingId);
+    setNotice(undefined);
+    try {
+      await invoke('setFindingStatus', { issueKey, findingId, status });
+      await reload();
+    } finally {
+      setBusyId(undefined);
+    }
+  };
+
+  const handleRecheck = async () => {
+    setRechecking(true);
+    setNotice(undefined);
+    try {
+      await invoke('recheck', { issueKey });
+      setNotice('Re-check queued. Refresh in a few seconds to view updated findings.');
+    } finally {
+      setRechecking(false);
+    }
+  };
+
+  const findings = data?.findings ?? [];
+  const openCount = findings.filter((f) => f.status === 'open').length;
+
+  return (
+    <Stack space="space.150">
+      <Inline spread="space-between" alignBlock="center">
+        <Text>{openCount > 0 ? `${openCount} open finding${openCount > 1 ? 's' : ''}` : 'No open findings'}</Text>
+        <Inline space="space.100">
+          <Button appearance="subtle" isDisabled={loading} onClick={() => void reload()}>
+            Refresh
+          </Button>
+          <Button appearance="primary" isDisabled={rechecking} onClick={() => void handleRecheck()}>
+            {rechecking ? 'Queueing...' : 'Re-check now'}
+          </Button>
+        </Inline>
+      </Inline>
+
+      {notice ? (
+        <SectionMessage appearance="information">
+          <Text>{notice}</Text>
+        </SectionMessage>
+      ) : null}
+
+      {error ? (
+        <SectionMessage appearance="error">
+          <Text>{error}</Text>
+        </SectionMessage>
+      ) : null}
+
+      {loading && !data ? <Spinner size="medium" /> : null}
+
+      {!loading && findings.length === 0 ? (
+        <EmptyState
+          header="No decision conflicts found"
+          description="Drift has not flagged any contradictions against your team's Confluence decisions on this issue."
+        />
+      ) : null}
+
+      {findings.map((finding) => (
+        <FindingCard
+          key={finding.id}
+          finding={finding}
+          busy={busyId === finding.id}
+          onAction={(id, status) => void handleAction(id, status)}
+        />
+      ))}
+    </Stack>
+  );
+}
+
+ForgeReconciler.render(
+  <React.StrictMode>
+    <IssuePanelApp />
+  </React.StrictMode>,
+);

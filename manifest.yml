@@ -31,6 +31,12 @@ modules:
         - avi:jira:updated:issue
       filter:
         ignoreSelf: true
+    - key: issue-assign-trigger
+      function: on-issue-assigned
+      events:
+        - avi:jira:assigned:issue
+      filter:
+        ignoreSelf: true
 
   consumer:
     - key: migration-consumer
@@ -42,6 +48,19 @@ modules:
     - key: check-consumer
       queue: drift-check
       function: check-issue
+    - key: brief-consumer
+      queue: drift-brief
+      function: generate-brief
+
+  # ── Jira issue panel (UI Kit) ──
+  jira:issuePanel:
+    - key: drift-issue-panel
+      resource: issue-panel-ui
+      resolver:
+        function: issue-panel-resolver
+      render: native
+      title: Drift
+      icon: resource:icons;drift.svg
 
   # ── Rovo agent ──
   rovo:agent:
@@ -49,18 +68,21 @@ modules:
       name: Drift
       description: Knows your team's documented decisions and flags work that
         contradicts them.
+      icon: resource:icons;drift-agent.svg
       prompt: resource:agent-prompts;agent.md
       conversationStarters:
         - Why do we do it this way? Find the decision behind it
         - Check this Jira issue against our documented decisions
+        - Prepare a decision context brief for this issue
         - Does this plan conflict with anything we've decided?
         - Index the ENG Confluence space
-      followUpPrompt: Suggest up to 3 short follow-ups, such as checking a related
-        issue or opening the source decision page.
+      followUpPrompt: Suggest up to 3 short follow-ups, such as generating a context brief,
+        dismissing a false alarm, or opening the source decision page.
       actions:
         - find-decisions
         - check-change
         - check-issue
+        - context-brief
         - index-space
         - dismiss-finding
         - drift-status
@@ -156,6 +178,20 @@ modules:
           type: boolean
           required: false
           description: Unused; reserved for a detailed breakdown.
+    - key: context-brief
+      name: Generate context brief for Jira issue
+      function: context-brief-fn
+      actionVerb: GET
+      description: >
+        Build a decision context brief for a Jira work item: relevant documented
+        decisions with quotes and owners, potential conflicts/risks, open questions,
+        and recommended next steps.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: The Jira issue key, e.g. PAY-123.
 
   # ── MCP: expose read-only tools to Claude Code, Cursor, etc. ──
   rovo:mcp:
@@ -165,6 +201,7 @@ modules:
         - find-decisions
         - check-change
         - check-issue
+        - context-brief
         - drift-status
 
   function:
@@ -174,6 +211,8 @@ modules:
       handler: index.onPageEvent
     - key: on-issue-event
       handler: index.onIssueEvent
+    - key: on-issue-assigned
+      handler: index.onIssueAssigned
     - key: run-migrations
       handler: index.runMigrationsConsumer
       timeoutSeconds: 900
@@ -183,6 +222,11 @@ modules:
     - key: check-issue
       handler: index.checkIssueConsumer
       timeoutSeconds: 900
+    - key: generate-brief
+      handler: index.briefConsumer
+      timeoutSeconds: 900
+    - key: issue-panel-resolver
+      handler: index.issuePanelResolver
     - key: find-decisions-fn
       handler: index.findDecisions
     - key: check-change-fn
@@ -195,10 +239,16 @@ modules:
       handler: index.dismissFinding
     - key: drift-status-fn
       handler: index.driftStatus
+    - key: context-brief-fn
+      handler: index.contextBriefAction
 
 resources:
   - key: agent-prompts
     path: prompts
+  - key: icons
+    path: static/icons
+  - key: issue-panel-ui
+    path: src/frontend/issue-panel/index.tsx
 
 permissions:
   scopes:

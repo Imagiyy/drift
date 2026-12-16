@@ -69,3 +69,4 @@ export function chunkStorage(storage: string, maxChars: number): string[] {
 
   return textSections.length > 0 ? packUnits(textSections, maxChars, '\n\n') : chunkText(full, maxChars);
 }
+

@@ -45,3 +45,4 @@ describe('dismissFinding action', () => {
     expect(boundCalls).toHaveLength(1);
   });
 });
+

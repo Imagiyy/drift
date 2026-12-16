@@ -57,8 +57,8 @@ drift/
 │
 ├── static/                                        Static assets referenced from the manifest
 │   └── icons/
-│       ├── drift.svg                      🆕      app icon                                             [P6·E]
-│       └── drift-agent.svg                🆕      Rovo agent icon                                      [P6·E]
+│       ├── drift.svg                      ✅      app icon                                             [P3·B/P6·E]
+│       └── drift-agent.svg                ✅      Rovo agent icon                                      [P3·B/P6·E]
 │
 ├── src/
 │   ├── index.ts                           ✅ (contract) ONLY place Forge handlers are exported         [I]
@@ -93,7 +93,7 @@ drift/
 │   │       ├── extract.ts                         decision extraction                                 [P2·A]
 │   │       ├── check.ts                           change vs decisions                                 [P2·A]
 │   │       ├── supersede.ts               ✅      does decision X replace decision Y?                  [P2·A]
-│   │       ├── brief.ts                   🆕      assignable-agent context brief                       [P3·B]
+│   │       ├── brief.ts                   ✅      assignable-agent context brief                       [P3·B]
 │   │       └── stale.ts                   🆕      does merged change make a decision outdated?         [P5·D]
 │   │
 │   ├── db/
@@ -119,7 +119,7 @@ drift/
 │   │   ├── checker.ts                     ✅ (contract) checkChange(kind, text) → CheckOutcome
 │   │   ├── issues.ts                      ✅      Jira check flow + comment                            [P3·B]
 │   │   ├── pullRequests.ts                🆕      PR check flow + comment + status                     [P4·C]
-│   │   ├── brief.ts                       🆕      assignable-agent context brief                       [P3·B]
+│   │   ├── brief.ts                       ✅      assignable-agent context brief                       [P3·B]
 │   │   ├── supersession.ts                ✅      mark older decisions superseded                      [P2·A]
 │   │   ├── staleness.ts                   🆕      possibly-stale detection + owner task               [P5·D]
 │   │   ├── ownership.ts                   🆕      decision/page → owner + team (TWG, REST fallback)    [P5·D]
@@ -139,7 +139,7 @@ drift/
 │   │   │   ├── indexPage.ts
 │   │   │   ├── checkIssue.ts
 │   │   │   ├── checkPullRequest.ts        🆕                                                           [P4·C]
-│   │   │   ├── brief.ts                   🆕                                                           [P3·B]
+│   │   │   ├── brief.ts                   ✅                                                           [P3·B]
 │   │   │   └── stale.ts                   🆕                                                           [P5·D]
 │   │   ├── actions/                               Rovo actions = MCP tools. Return JSON, never throw.
 │   │   │   ├── shared.ts                          safely() error wrapper and input helpers
@@ -151,8 +151,8 @@ drift/
 │   │   │   ├── status.ts
 │   │   │   ├── getContext.ts              🆕      decisions + why-chain for a topic/path (MCP)         [P4·C]
 │   │   │   ├── explainWhy.ts              🆕      why-chain for an issue/PR                            [P5·D]
-│   │   │   └── contextBrief.ts            🆕      brief on demand (assignable agent)                   [P3·B]
-│   │   ├── resolvers/                     🆕      @forge/resolver backends for UI Kit frontends
+│   │   │   └── contextBrief.ts            ✅      brief on demand (assignable agent)                   [P3·B]
+│   │   ├── resolvers/                     ✅      @forge/resolver backends for UI Kit frontends
 │   │   │   ├── issuePanel.ts                      list/dismiss/resolve/recheck                         [P3·B]
 │   │   │   ├── byline.ts                          page decisions + health                              [P5·D]
 │   │   │   ├── dashboard.ts                       registry table + KPIs                                [P6·E]
@@ -162,7 +162,7 @@ drift/
 │   │   └── scheduled/                     🆕
 │   │       └── maintenance.ts                     daily: refresh link cache, re-check stale, prune      [P5·D]
 │   │
-│   └── frontend/                          🆕      UI Kit (React, `render: native`)
+│   └── frontend/                          ✅      UI Kit (React, `render: native`)
 │       ├── shared/
 │       │   ├── components/
 │       │   │   ├── FindingCard.tsx                verdict, decision, quote, link, actions             [P3·B]
