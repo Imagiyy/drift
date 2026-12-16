@@ -1,7 +1,8 @@
 import { getPage as fetchPage } from '../atlassian/confluence';
 import { CONFIG } from '../config';
 import * as repo from '../db/repo';
-import { hash, quoteAppearsIn, storageToText, truncate } from '../lib/text';
+import { chunkStorage } from '../lib/chunk';
+import { hash, quoteAppearsIn, storageToText } from '../lib/text';
 import { log } from '../lib/log';
 import { completeJson } from '../llm/client';
 import { EXTRACT_SYSTEM, extractUser } from '../llm/prompts';
@@ -58,11 +59,18 @@ export async function indexPage(pageId: string): Promise<IndexOutcome> {
     return { status: 'empty' };
   }
 
-  const out = ExtractionResult.parse(
-    await completeJson(CONFIG.models.extract, EXTRACT_SYSTEM, extractUser(page.title, truncate(text, CONFIG.maxPageChars))),
-  );
-  const { kept, rejected } = vetDecisions(out.decisions, text);
+  const chunks = chunkStorage(page.storage, CONFIG.maxPageChars);
+  const rawDecisions: unknown[] = [];
+  for (let i = 0; i < chunks.length; i++) {
+    const chunk = chunks[i]!;
+    const label = chunks.length > 1 ? `${page.title} (part ${i + 1}/${chunks.length})` : page.title;
+    const out = ExtractionResult.parse(
+      await completeJson(CONFIG.models.extract, EXTRACT_SYSTEM, extractUser(label, chunk)),
+    );
+    rawDecisions.push(...out.decisions);
+  }
+  const { kept, rejected } = vetDecisions(rawDecisions, text);
   await repo.replacePageDecisions(meta, kept);
-  log.info('index.page', { pageId, title: page.title, decisions: kept.length, rejected });
+  log.info('index.page', { pageId, title: page.title, chunks: chunks.length, decisions: kept.length, rejected });
   return { status: 'indexed', decisions: kept.length, rejected };
 }

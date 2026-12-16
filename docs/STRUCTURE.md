@@ -80,7 +80,7 @@ drift/
 │   │   ├── log.ts                         ✅      structured logging
 │   │   ├── markdown.ts                    🆕      Bitbucket PR comment Markdown builders               [P4·C]
 │   │   ├── diff.ts                        🆕      unified-diff parser + reducer (drop lockfiles/generated) [P4·C]
-│   │   ├── chunk.ts                       🆕      split long pages by heading for extraction           [P2·A]
+│   │   ├── chunk.ts                       ✅      split long pages by heading for extraction           [P2·A]
 │   │   ├── keys.ts                        🆕      Jira key parsing from PR titles/branches/commits      [P4·C]
 │   │   ├── hmac.ts                        🆕      sign/verify web-trigger requests (option C bridge)    [P4·C]
 │   │   └── time.ts                        🆕      MySQL datetime helpers, TTL checks                    [P2·A]
