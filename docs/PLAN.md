@@ -107,7 +107,7 @@ Any change to these goes in its own small PR, merged first, before the dependent
 | 0.8 | `forge install --product confluence --site <site>` and `forge install --product jira --site <site>` (the commands prompt; run them in your own terminal) | ✅ |
 | 0.9 | `forge install list` shows both installs; `forge logs -e development` shows `db.migrated` | ✅ |
 | 0.10 | Create Jira project **PAY** (Scrum template) and run `node scripts/seed/index.mjs pages` | ✅ |
-| 0.11 | Commit the registered `manifest.yml` and push | ☐ |
+| 0.11 | Commit the registered `manifest.yml` and push | ✅ |
 | 0.12 | Marketplace **partner/vendor profile** at developer.atlassian.com/console (needed for listing; approval can take days, so start now) | ☐ |
 | 0.13 | Claude Code set up in the repo (`cd ~/Downloads/DevPost/drift && claude`); optionally connect the Forge docs MCP server so agents use current Forge docs | ☐ |
 
