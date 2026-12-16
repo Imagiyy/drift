@@ -4,6 +4,7 @@ import * as repo from '../db/repo';
 import { buildFindingsComment } from '../lib/adf';
 import { log } from '../lib/log';
 import { checkChange, type EnrichedFinding } from './checker';
+import { getSettings } from './settings';
 import type { IssueCheckOutcome } from '../types/finding';
 
 export type { IssueCheckOutcome };
@@ -44,22 +45,25 @@ export async function checkIssue(issueKey: string, { post }: { post: boolean }):
   }
 
   if (withIds.length > 0) {
-    await addComment(
-      issue.key,
-      buildFindingsComment(
-        withIds.map((f) => ({
-          verdict: f.verdict,
-          decisionStatement: f.decision.statement,
-          explanation: f.explanation,
-          suggestion: f.suggestion,
-          confidence: f.confidence,
-          pageTitle: f.decision.page_title,
-          pageUrl: f.decision.page_url,
-          sourceQuote: f.decision.source_quote,
-          findingId: f.findingId,
-        })),
-      ),
-    );
+    const settings = await getSettings();
+    if (settings.commentMode === 'comment') {
+      await addComment(
+        issue.key,
+        buildFindingsComment(
+          withIds.map((f) => ({
+            verdict: f.verdict,
+            decisionStatement: f.decision.statement,
+            explanation: f.explanation,
+            suggestion: f.suggestion,
+            confidence: f.confidence,
+            pageTitle: f.decision.page_title,
+            pageUrl: f.decision.page_url,
+            sourceQuote: f.decision.source_quote,
+            findingId: f.findingId,
+          })),
+        ),
+      );
+    }
   }
   log.info('check.issue', { issueKey, findings: findings.length, posted: withIds.length });
   return { status: 'flagged', posted: withIds.length, findings: withIds };

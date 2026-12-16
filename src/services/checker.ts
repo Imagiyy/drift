@@ -8,6 +8,7 @@ import { truncate } from '../lib/text';
 import { completeJson } from '../llm/client';
 import { CHECK_SYSTEM, checkUser } from '../llm/prompts';
 import { CheckFinding, CheckResult, parseEach } from '../llm/schemas';
+import { getSettings } from './settings';
 
 export type { CheckOutcome, EnrichedFinding };
 
@@ -62,13 +63,17 @@ export function vetFindings(
 }
 
 export async function checkChange(kind: ChangeKind, change: string): Promise<CheckOutcome> {
-  const [decisions, dismissals] = await Promise.all([repo.listDecisions(), repo.dismissalCounts()]);
+  const [decisions, dismissals, settings] = await Promise.all([
+    repo.listDecisions(),
+    repo.dismissalCounts(),
+    getSettings(),
+  ]);
   const candidates = selectCandidates(change, decisions, dismissals);
   if (candidates.length === 0) return { findings: [], considered: 0, totalDecisions: decisions.length };
 
   const out = CheckResult.parse(
     await completeJson(
-      CONFIG.models.check,
+      settings.checkModel,
       CHECK_SYSTEM,
       checkUser(
         kind,
@@ -84,7 +89,7 @@ export async function checkChange(kind: ChangeKind, change: string): Promise<Che
     ),
   );
   return {
-    findings: vetFindings(out.findings, candidates),
+    findings: vetFindings(out.findings, candidates, settings.minFindingConfidence),
     considered: candidates.length,
     totalDecisions: decisions.length,
   };

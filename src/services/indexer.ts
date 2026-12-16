@@ -7,6 +7,7 @@ import { log } from '../lib/log';
 import { completeJson } from '../llm/client';
 import { EXTRACT_SYSTEM, extractUser } from '../llm/prompts';
 import { ExtractedDecision, ExtractionResult, parseEach } from '../llm/schemas';
+import { getSettings } from './settings';
 import { detectAndMarkSupersessions } from './supersession';
 import type { IndexOutcome } from '../types/decision';
 
@@ -16,14 +17,18 @@ export type { IndexOutcome };
  * Keep only decisions that are confident enough and whose quote really exists
  * in the page. Deduplicates by normalised statement.
  */
-export function vetDecisions(raw: unknown[], pageText: string): { kept: ExtractedDecision[]; rejected: number } {
+export function vetDecisions(
+  raw: unknown[],
+  pageText: string,
+  minConfidence: number = CONFIG.minDecisionConfidence,
+): { kept: ExtractedDecision[]; rejected: number } {
   const { ok, rejected } = parseEach(raw, ExtractedDecision);
   const seen = new Set<string>();
   const kept: ExtractedDecision[] = [];
   let dropped = rejected;
   for (const d of ok) {
     const key = d.statement.toLowerCase().replace(/\W+/g, ' ').trim();
-    if (d.confidence < CONFIG.minDecisionConfidence || !quoteAppearsIn(d.source_quote, pageText) || seen.has(key)) {
+    if (d.confidence < minConfidence || !quoteAppearsIn(d.source_quote, pageText) || seen.has(key)) {
       dropped++;
       continue;
     }
@@ -38,6 +43,12 @@ export async function indexPage(pageId: string): Promise<IndexOutcome> {
   if (!page) {
     await repo.deletePage(pageId);
     return { status: 'removed' };
+  }
+
+  const settings = await getSettings();
+  if (settings.watchedSpaces.length > 0 && !settings.watchedSpaces.includes(page.spaceKey)) {
+    log.info('index.page.skipped_space', { pageId, spaceKey: page.spaceKey });
+    return { status: 'unchanged' };
   }
 
   const text = storageToText(page.storage);
@@ -66,11 +77,11 @@ export async function indexPage(pageId: string): Promise<IndexOutcome> {
     const chunk = chunks[i]!;
     const label = chunks.length > 1 ? `${page.title} (part ${i + 1}/${chunks.length})` : page.title;
     const out = ExtractionResult.parse(
-      await completeJson(CONFIG.models.extract, EXTRACT_SYSTEM, extractUser(label, chunk)),
+      await completeJson(settings.extractModel, EXTRACT_SYSTEM, extractUser(label, chunk)),
     );
     rawDecisions.push(...out.decisions);
   }
-  const { kept, rejected } = vetDecisions(rawDecisions, text);
+  const { kept, rejected } = vetDecisions(rawDecisions, text, settings.minDecisionConfidence);
   const newIds = await repo.replacePageDecisions(meta, kept);
   await detectAndMarkSupersessions(
     pageId,

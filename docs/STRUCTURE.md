@@ -294,10 +294,10 @@ Scopes are added only by the PR that introduces the module needing them, with a 
 | Migration | Change | Phase |
 |---|---|---|
 | v001–v003 | pages, decisions, findings | ✅ |
-| v004 | `settings` table | P2·A |
-| v005 | `audit` table | P2·A |
+| v004 | `settings` table | ✅ P2·A |
+| v005 | `audit` table | ✅ P2·A |
 | v006 | `links` table | P5·D |
-| v007 | decisions: `status`, `stale_reason`, `stale_since`, `source_kind`, `superseded_by` | P2·A |
+| v007 | decisions: `status`, `stale_reason`, `stale_since`, `source_kind`, `superseded_by` | ✅ P2·A |
 | v008 | findings: `context` JSON, index on `(target_type, status)` | P4·C |
 | v009 | pages: `team_id`, `owner_team_name` | P5·D |
 
