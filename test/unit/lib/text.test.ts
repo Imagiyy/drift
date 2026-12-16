@@ -28,8 +28,19 @@ describe('adfToText', () => {
     const adf = {
       type: 'doc',
       content: [
-        { type: 'paragraph', content: [{ type: 'text', text: 'Call billing ' }, { type: 'mention', attrs: { text: '@sam' } }] },
-        { type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'directly' }] }] }] },
+        {
+          type: 'paragraph',
+          content: [
+            { type: 'text', text: 'Call billing ' },
+            { type: 'mention', attrs: { text: '@sam' } },
+          ],
+        },
+        {
+          type: 'bulletList',
+          content: [
+            { type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'directly' }] }] },
+          ],
+        },
       ],
     };
     expect(adfToText(adf)).toBe('Call billing @sam\ndirectly');

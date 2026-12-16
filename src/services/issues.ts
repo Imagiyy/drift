@@ -80,15 +80,14 @@ export async function checkIssue(
  * When an issue with open conflict findings moves to Done, ask once whether
  * the underlying decision page should be updated (feeds stale-doc detection).
  */
-export async function promptDecisionUpdateOnDone(issueKey: string): Promise<{ status: 'prompted' | 'skipped'; count?: number }> {
+export async function promptDecisionUpdateOnDone(
+  issueKey: string,
+): Promise<{ status: 'prompted' | 'skipped'; count?: number }> {
   const existingFindings = await repo.listFindings('jira', issueKey);
   const openConflicts = existingFindings.filter((f) => f.status === 'open' && f.verdict === 'conflict');
   if (openConflicts.length === 0) return { status: 'skipped' };
 
-  const audits = await repo.listAudit(100);
-  const alreadyPrompted = audits.some(
-    (a) => a.action === 'issue.done_prompted' && a.target_type === 'jira' && a.target_id === issueKey,
-  );
+  const alreadyPrompted = await repo.hasAudit('issue.done_prompted', 'jira', issueKey);
   if (alreadyPrompted) return { status: 'skipped' };
 
   const decisions = await repo.listDecisions();

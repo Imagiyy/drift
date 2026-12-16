@@ -71,8 +71,8 @@ await sql.executeRaw<Row>('SELECT COUNT(*) AS n FROM t');
 await migrationRunner.enqueue('v001_x', DDL).enqueue('v002_y', DDL).run();                    // returns applied names
 ```
 - Limits per installation: 1 GiB in production (256 MiB staging, 128 MiB dev); 200 tables; 150 DML requests/sec; 25 DDL/min; row ≤ 6 MiB; request ≤ 1 MiB; response ≤ 4 MiB; memory 16 MiB per query; timeouts SELECT 5 s, DML 10 s, DDL 20 s.
-- **No foreign keys. One statement per query.** Dates come back as strings. Blocked statements raise `SQL_POLICY_VIOLATION`.
-- Storage is per **installation**. Whether the Jira and Confluence installs on one site share it is **UNVERIFIED** (spike S1). A Bitbucket workspace install is a separate installation (spike S2).
+- **No foreign keys. One statement per query.** Dates come back as strings. Blocked statements raise `SQL_POLICY_VIOLATION`. Avoid bound `?` parameters in `LIMIT ?` clauses (Forge SQL's prepared-statement engine can throw `Unknown SQL execution error`); validate and clamp an integer literal `LIMIT ${safeLimit}` instead.
+- Storage is per **installation**. **Confluence and Jira installs on one site share Forge SQL** (verified in [Spike S1](spikes/S1.md)). A Bitbucket workspace install is a separate installation (spike S2).
 
 ## Triggers
 ```yaml
@@ -84,7 +84,7 @@ trigger:
       ignoreSelf: true           # filter needs at least one of: appIsLicensed, ignoreSelf, expression
 ```
 - Handler: `(event, context)`. Delivery can lag up to about 3 minutes. Events over 200 kB are not delivered.
-- `filter.onError`: `IGNORE_AND_LOG` (default) | `IGNORE` | `RECEIVE_AND_LOG` | `RECEIVE`.
+- `filter.onError`: `IGNORE_AND_LOG` (default) | `IGNORE` | `RECEIVE_AND_LOG` | `RECEIVE`. `filter.ignoreSelf` works only on Jira events (not Confluence events).
 - Lifecycle: `avi:forge:installed:app`; `avi:forge:upgraded:app` fires **only on major version upgrades**.
 
 ### Jira events (scope `read:jira-work`)
@@ -118,8 +118,8 @@ await q.push({ body: { pageId }, delayInSeconds: 30, concurrency: { key: 'index'
 await q.push([{ body: {…} }, { body: {…} }]);    // max 50 events / 200 KB per push
 // consumer:
 export async function indexPageConsumer(event: AsyncEvent<{ pageId: string }>) { event.body.pageId; }
-// retry: RETURN (don't throw)
-return new InvocationError({ retryAfter: 120, retryReason: InvocationErrorCode.FUNCTION_UPSTREAM_RATE_LIMITED });
+// retry: RETURN (don't throw); always include retryData: {} to avoid Node 22 wrapper TypeError
+return new InvocationError({ retryAfter: 120, retryReason: InvocationErrorCode.FUNCTION_UPSTREAM_RATE_LIMITED, retryData: {} });
 ```
 - `body` is **required** (`event.payload` doesn't exist in v2+). `delayInSeconds` ≤ 900. `retryAfter` ≤ 900; `retryData` ≤ 4 KB; at most 4 app-requested retries. Delivery is **at least once**.
 - `InvocationErrorCode` includes `FUNCTION_RETRY_REQUEST` and `FUNCTION_UPSTREAM_RATE_LIMITED`. `event.retryContext?.retryCount` is set on retries.

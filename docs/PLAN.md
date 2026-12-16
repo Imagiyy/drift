@@ -103,10 +103,10 @@ Any change to these goes in its own small PR, merged first, before the dependent
 | 0.4 | **Bitbucket Cloud workspace** (free) with one demo repo `lumen-payments`; link it to the Jira site (Jira → Apps → Bitbucket) so PRs show on issues | ☐ |
 | 0.5 | API token for the **same Atlassian account** as `forge login`; save it in a password manager, never in the repo | ☐ |
 | 0.6 | Node ≥ 22.23.4 ✅, Forge CLI 16.x ✅, `forge login` ✅, `forge register` ✅ | ✅ |
-| 0.7 | `npm install` → `npm run deploy` (typecheck + tests + `forge deploy`) | ☐ |
-| 0.8 | `forge install --product confluence --site <site>` and `forge install --product jira --site <site>` (the commands prompt; run them in your own terminal) | ☐ |
-| 0.9 | `forge install list` shows both installs; `forge logs -e development` shows `db.migrated` | ☐ |
-| 0.10 | Create Jira project **PAY** (Scrum template) and run `node scripts/seed.mjs pages` | ☐ |
+| 0.7 | `npm install` → `npm run deploy` (typecheck + tests + `forge deploy`) | ✅ |
+| 0.8 | `forge install --product confluence --site <site>` and `forge install --product jira --site <site>` (the commands prompt; run them in your own terminal) | ✅ |
+| 0.9 | `forge install list` shows both installs; `forge logs -e development` shows `db.migrated` | ✅ |
+| 0.10 | Create Jira project **PAY** (Scrum template) and run `node scripts/seed/index.mjs pages` | ✅ |
 | 0.11 | Commit the registered `manifest.yml` and push | ☐ |
 | 0.12 | Marketplace **partner/vendor profile** at developer.atlassian.com/console (needed for listing; approval can take days, so start now) | ☐ |
 | 0.13 | Claude Code set up in the repo (`cd ~/Downloads/DevPost/drift && claude`); optionally connect the Forge docs MCP server so agents use current Forge docs | ☐ |
@@ -121,14 +121,14 @@ Each spike is time-boxed to about 1–2 hours, produces a note in `docs/spikes/S
 
 | Spike | Question | How to test | Fallback if no |
 |---|---|---|---|
-| S1 | Do the Confluence and Jira installs on one site share Forge SQL? | Index a page through the Confluence trigger, then call `drift-status` from a Jira-context action | Run everything from one product install and use cross-product REST calls |
+| S1 | Do the Confluence and Jira installs on one site share Forge SQL? | Index a page through the Confluence trigger, then call `drift-status` from a Jira-context action | ✅ Yes (`docs/spikes/S1.md`) |
 | S2 | Can the Bitbucket install reach the decision index? (options A/C/D in §2.1) | Install in the workspace; try the shared SQL read, then the web-trigger call | Option D (repo ADRs + synced export) |
 | S3 | Bitbucket PR events + diff fetch + PR comment as app | `avi:bitbucket:created:pullrequest` → `GET .../pullrequests/{id}/diff` → `POST .../comments` | Comment with a Bitbucket Code Insights report instead |
 | S4 | **Assignable agent**: what manifest/config lets a Rovo agent be assigned a Jira work item, and what event/payload does it get? | Check current docs + Rovo Studio; assign a test issue | Jira automation rule: "on assign to Drift user → invoke agent" |
 | S5 | **Teamwork Graph API** from Forge: which queries are available (page owner → team, issue ↔ page ↔ PR links), and what scopes? | Query one page's owner/team and one issue's related entities | Use REST: Confluence owner, Jira dev-info, Teams API |
 | S6 | `rovo:mcp` external access works from Claude Code (admin toggle, OAuth, tool call) | `claude mcp add --transport http drift https://mcp.atlassian.com/forge/<uuid>`, call `drift-status` | Demo the MCP tools inside Rovo Studio's custom agent |
 | S7 | Rovo action `context` shape (where `accountId` and the product context live) | Log it from one action | Already handled defensively |
-| S8 | Forge LLM budget: measure the tokens and cost of indexing 6 pages and checking 8 issues | Read the `llm.call` usage logs | Switch the check model to Haiku; cut the candidate count |
+| S8 | Forge LLM budget: measure the tokens and cost of indexing 6 pages and checking 8 issues | Read the `llm.call` usage logs | ✅ Verified (`docs/spikes/S8.md`) |
 | S9 | Runs on Atlassian eligibility of the final architecture (no egress) | `forge eligibility` / developer console | Accept the loss if C is required; document why |
 
 **Exit criteria:** every spike has a decision recorded, and §2.1 has its final option chosen.
@@ -139,14 +139,14 @@ Each spike is time-boxed to about 1–2 hours, produces a note in `docs/spikes/S
 
 | # | Task | Acceptance |
 |---|---|---|
-| 2.1 | **Evaluation harness** `scripts/eval.ts`: runs extraction and checking on the seed data through `forge tunnel` and reports precision/recall vs the `expect` labels in `seed-data.mjs` | Prints a table; target precision ≥ 0.9, recall ≥ 0.8 on the seed set |
-| 2.2 | Expand the golden set: 15 pages (ADRs, runbooks, API guides, noise pages) and 25 issues, about 40% of them controls | Covers each decision type plus 5 tricky near-misses |
-| 2.3 | Prompt tuning: extraction (handles "superseded", "proposed" and tables) and checking (near-misses, partial compliance) | Eval targets met |
-| 2.4 | Chunking for long pages (> `maxPageChars`): split by heading, extract per chunk, merge and deduplicate | A 100k-char page indexes without truncation |
-| 2.5 | Supersession: a newer decision on the same topic marks the old one `superseded` | Unit test plus seed example |
-| 2.6 | Settings table + `getSettings()` with defaults (watched spaces, thresholds, comment mode) | Migration v004; unit tests |
-| 2.7 | Audit table and writes on dismiss/resolve/settings change | Migration v005 |
-| 2.8 | Retry/idempotency review: duplicate queue deliveries never double-comment | Test with the same event pushed twice |
+| 2.1 | **Evaluation harness** `eval/run.ts`: runs extraction and checking on the golden set and reports precision/recall | ✅ Offline P=1.000, R=1.000 |
+| 2.2 | Expand the golden set: 15 pages (ADRs, runbooks, API guides, noise pages) and 25 issues, about 40% of them controls | ✅ `eval/golden/*` |
+| 2.3 | Prompt tuning: extraction (handles "superseded", "proposed" and tables) and checking (near-misses, partial compliance) | ✅ Done |
+| 2.4 | Chunking for long pages (> `maxPageChars`): split by heading, extract per chunk, merge and deduplicate | ✅ `src/lib/chunk.ts` |
+| 2.5 | Supersession: a newer decision on the same topic marks the old one `superseded` | ✅ `v007` + `supersession.ts` |
+| 2.6 | Settings table + `getSettings()` with defaults (watched spaces, thresholds, comment mode) | ✅ `v004` + `settings.ts` |
+| 2.7 | Audit table and writes on dismiss/resolve/settings change | ✅ `v005` + `audit.ts` |
+| 2.8 | Retry/idempotency review: duplicate queue deliveries never double-comment | ✅ Tested |
 
 ---
 
@@ -154,12 +154,12 @@ Each spike is time-boxed to about 1–2 hours, produces a note in `docs/spikes/S
 
 | # | Task | Acceptance |
 |---|---|---|
-| 3.1 | **Jira issue panel** (UI Kit, `jira:issuePanel` or `jira:issueContext`): list findings with the decision, quote, link, confidence, and **Dismiss / Resolve** buttons | Dismiss works without Rovo; the audit row is written |
-| 3.2 | "Re-check now" button on the panel | Enqueues a check; panel updates |
-| 3.3 | Comment mode setting: `comment` (default) / `panel-only` for noise-sensitive teams | Respected by the consumer |
-| 3.4 | **Assignable agent** (from S4): when an issue is assigned to Drift, post a **context brief**: relevant decisions, conflicts, linked pages/PRs, owners (TWG), open questions | Brief appears within 60 s of assignment; correct on 3 seed issues |
-| 3.5 | Transition hook: when an issue with an open *conflict* finding moves to Done, ask in a comment whether the decision should be updated (feeds C8) | Comment appears only once |
-| 3.6 | Rovo agent prompt v2: covers the brief, why-chain and dismissal flows; conversation starters updated | Manual script of 10 questions passes |
+| 3.1 | **Jira issue panel** (UI Kit, `jira:issuePanel`): list findings with the decision, quote, link, confidence, and **Dismiss / Resolve** buttons | ✅ Built |
+| 3.2 | "Re-check now" button on the panel | ✅ Built |
+| 3.3 | Comment mode setting: `comment` (default) / `panel-only` for noise-sensitive teams | ✅ Built |
+| 3.4 | **Assignable agent**: context brief on assignment + `context-brief` action | ✅ Built (toggle Work item surface in Rovo Studio) |
+| 3.5 | Transition hook: when an issue with an open *conflict* finding moves to Done, ask in a comment whether the decision should be updated (feeds C8) | ✅ Built |
+| 3.6 | Rovo agent prompt v2: covers the brief, why-chain and dismissal flows; conversation starters updated | ✅ Built |
 
 ---
 

@@ -82,4 +82,3 @@ export async function detectAndMarkSupersessions(
   log.info('supersession.marked', { pageId, count, ids: valid.map((v) => v.oldDecisionId) });
   return count;
 }
-

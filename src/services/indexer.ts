@@ -3,7 +3,7 @@ import { CONFIG } from '../config';
 import * as repo from '../db/repo';
 import { chunkStorage } from '../lib/chunk';
 import { hash, quoteAppearsIn, storageToText } from '../lib/text';
-import { log } from '../lib/log';
+import { errMessage, log } from '../lib/log';
 import { completeJson } from '../llm/client';
 import { EXTRACT_SYSTEM, extractUser } from '../llm/prompts';
 import { ExtractedDecision, ExtractionResult, parseEach } from '../llm/schemas';
@@ -83,15 +83,20 @@ export async function indexPage(pageId: string): Promise<IndexOutcome> {
   }
   const { kept, rejected } = vetDecisions(rawDecisions, text, settings.minDecisionConfidence);
   const newIds = await repo.replacePageDecisions(meta, kept);
-  await detectAndMarkSupersessions(
-    pageId,
-    kept.map((d, i) => ({
-      id: newIds[i]!,
-      statement: d.statement,
-      scope: d.scope,
-      rationale: d.rationale,
-    })),
-  );
+  try {
+    await detectAndMarkSupersessions(
+      pageId,
+      kept.map((d, i) => ({
+        id: newIds[i]!,
+        statement: d.statement,
+        scope: d.scope,
+        rationale: d.rationale,
+      })),
+    );
+  } catch (e) {
+    // Indexing already persisted the page and decisions; don't fail the whole consumer on supersession.
+    log.warn('supersession.failed', { pageId, error: errMessage(e) });
+  }
   log.info('index.page', { pageId, title: page.title, chunks: chunks.length, decisions: kept.length, rejected });
   return { status: 'indexed', decisions: kept.length, rejected };
 }

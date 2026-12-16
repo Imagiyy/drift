@@ -45,4 +45,3 @@ describe('consumer retry and error handling', () => {
     expect(briefErr).toBeInstanceOf(InvocationError);
   });
 });
-

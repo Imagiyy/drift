@@ -9,9 +9,17 @@ describe('vetDecisions', () => {
   it('keeps grounded, confident decisions and drops hallucinated quotes', () => {
     const { kept, rejected } = vetDecisions(
       [
-        { statement: 'Public APIs are versioned', source_quote: 'all public APIs are versioned under /v1', confidence: 0.9 },
+        {
+          statement: 'Public APIs are versioned',
+          source_quote: 'all public APIs are versioned under /v1',
+          confidence: 0.9,
+        },
         { statement: 'We use GraphQL everywhere', source_quote: 'we use GraphQL everywhere', confidence: 0.95 },
-        { statement: 'Tokens expire after 15 minutes', source_quote: 'Tokens expire after 15 minutes', confidence: 0.3 },
+        {
+          statement: 'Tokens expire after 15 minutes',
+          source_quote: 'Tokens expire after 15 minutes',
+          confidence: 0.3,
+        },
         { garbage: true },
       ],
       page,
@@ -21,7 +29,11 @@ describe('vetDecisions', () => {
   });
 
   it('deduplicates identical statements', () => {
-    const d = { statement: 'Tokens expire after 15 minutes', source_quote: 'Tokens expire after 15 minutes', confidence: 0.9 };
+    const d = {
+      statement: 'Tokens expire after 15 minutes',
+      source_quote: 'Tokens expire after 15 minutes',
+      confidence: 0.9,
+    };
     expect(vetDecisions([d, { ...d, statement: 'tokens expire after 15 minutes!' }], page).kept).toHaveLength(1);
   });
 });
@@ -63,7 +75,9 @@ describe('indexPage chunking', () => {
 
     mockPrepare.mockImplementation((query?: string) => {
       const bound = {
-        execute: vi.fn(async () => (query?.includes('FROM pages') ? { rows: [{ content_hash: contentHash }] } : { rows: [] })),
+        execute: vi.fn(async () =>
+          query?.includes('FROM pages') ? { rows: [{ content_hash: contentHash }] } : { rows: [] },
+        ),
       };
       return { bindParams: vi.fn(() => bound), execute: bound.execute };
     });
@@ -202,5 +216,66 @@ describe('indexPage chunking', () => {
     const outcome = await indexPage('p-big');
     expect(mockChat).toHaveBeenCalledTimes(2);
     expect(outcome).toEqual({ status: 'indexed', decisions: 2, rejected: 1 });
+  });
+
+  it('completes indexing even if supersession check throws', async () => {
+    mockRequestConfluence
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          id: 'p-sup-err',
+          title: 'ADR-011',
+          spaceId: 's-1',
+          status: 'current',
+          version: { number: 1 },
+          body: {
+            storage: {
+              value:
+                '<p>Accepted decision: We use PostgreSQL for all transactional billing and ledger storage across services.</p>',
+            },
+          },
+          _links: { base: 'https://x.atlassian.net/wiki', webui: '/spaces/ENG/pages/p-sup-err' },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ key: 'ENG' }),
+      });
+
+    mockPrepare.mockImplementation((query?: string) => {
+      const bound = {
+        execute: vi.fn(async () => {
+          if (query?.includes('FROM decisions d JOIN pages p')) {
+            throw new Error('Transient SQL hiccup');
+          }
+          return { rows: [] };
+        }),
+      };
+      return { bindParams: vi.fn(() => bound), execute: bound.execute };
+    });
+
+    mockChat.mockResolvedValueOnce({
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({
+              decisions: [
+                {
+                  statement: 'Use PostgreSQL for billing and ledger storage',
+                  source_quote: 'We use PostgreSQL for all transactional billing and ledger storage across services.',
+                  confidence: 0.9,
+                },
+              ],
+            }),
+          },
+        },
+      ],
+      usage: { total_tokens: 60 },
+    });
+
+    const outcome = await indexPage('p-sup-err');
+    expect(outcome).toEqual({ status: 'indexed', decisions: 1, rejected: 0 });
   });
 });

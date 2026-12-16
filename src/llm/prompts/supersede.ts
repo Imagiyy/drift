@@ -33,4 +33,3 @@ export function supersedeUser(
     .join('\n');
   return `<new_decisions>\n${newXml}\n</new_decisions>\n\n<existing_decisions>\n${oldXml}\n</existing_decisions>`;
 }
-

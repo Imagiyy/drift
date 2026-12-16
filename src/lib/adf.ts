@@ -84,10 +84,7 @@ export function buildContextBriefComment(brief: BriefCommentInput): object {
     {
       type: 'panel',
       attrs: { panelType: brief.conflicts.some((c) => c.verdict === 'conflict') ? 'warning' : 'info' },
-      content: [
-        para(strong(`Drift Context Brief for ${brief.issueKey}`)),
-        para(text(brief.summary)),
-      ],
+      content: [para(strong(`Drift Context Brief for ${brief.issueKey}`)), para(text(brief.summary))],
     },
   ];
 
@@ -158,7 +155,11 @@ export function buildDoneConflictPromptComment(issueKey: string, conflicts: Done
         type: 'panel',
         attrs: { panelType: 'warning' },
         content: [
-          para(strong(`${issueKey} moved to Done with ${conflicts.length} open decision conflict${conflicts.length > 1 ? 's' : ''}.`)),
+          para(
+            strong(
+              `${issueKey} moved to Done with ${conflicts.length} open decision conflict${conflicts.length > 1 ? 's' : ''}.`,
+            ),
+          ),
           para(
             text(
               'If this work intentionally changed the team convention, please update the linked Confluence decision page so Drift stays accurate (or resolve the finding in the Drift panel).',

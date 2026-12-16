@@ -257,7 +257,7 @@ drift/
     │   ├── 0002-bm25-not-vectors.md
     │   ├── 0003-verbatim-quote-grounding.md
     │   └── 0004-cross-install-bridge.md
-    ├── spikes/                            🆕      S1.md … S9.md: question, test, result, decision     [P1·I]
+    ├── spikes/                            ✅      S1.md, S8.md recorded; S2–S7, S9 pending            [P1·I]
     └── images/
         ├── architecture.png               🆕
         └── demo/*.gif                     🆕

@@ -26,7 +26,11 @@ describe('generateIssueBrief', () => {
   });
 
   it('posts a context brief ADF comment and audit entry while dropping hallucinated ids', async () => {
-    const d1 = makeDecision({ id: 'd-1', statement: 'Billing must never call Ledger directly', owner_account_id: 'acc-owner' });
+    const d1 = makeDecision({
+      id: 'd-1',
+      statement: 'Billing must never call Ledger directly',
+      owner_account_id: 'acc-owner',
+    });
     let postedBody: unknown;
 
     mockRequestJira.mockImplementation(async (_url: string, init?: { method?: string; body?: string }) => {

@@ -48,4 +48,3 @@ export async function upsertSettingsRow(row: Omit<SettingsRow, 'id' | 'updated_a
     )
     .execute();
 }
-

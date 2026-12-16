@@ -76,11 +76,15 @@ describe('detectAndMarkSupersessions', () => {
     });
 
     const count = await detectAndMarkSupersessions('p-2', [
-      { id: 'new-kafka', statement: 'Billing must never call Ledger directly; use Kafka events', scope: 'billing', rationale: '' },
+      {
+        id: 'new-kafka',
+        statement: 'Billing must never call Ledger directly; use Kafka events',
+        scope: 'billing',
+        rationale: '',
+      },
     ]);
 
     expect(count).toBe(1);
     expect(boundCalls.some((args) => args[0] === 'new-kafka' && args[1] === 'old-rest')).toBe(true);
   });
 });
-

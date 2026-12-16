@@ -12,7 +12,11 @@ export const findDecisions = (payload: ActionPayload) =>
       return { decisions: [], note: 'No decisions indexed yet. Ask an admin to run "index space <KEY>".' };
     }
     const hits = query
-      ? rank(query, all.map((d) => ({ ...d, text: decisionSearchText(d) })), 10)
+      ? rank(
+          query,
+          all.map((d) => ({ ...d, text: decisionSearchText(d) })),
+          10,
+        )
       : all.slice(0, 10);
     return {
       query,

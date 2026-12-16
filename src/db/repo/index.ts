@@ -17,4 +17,4 @@ export {
   type FindingRow,
 } from './findings';
 export { getSettingsRow, upsertSettingsRow, type SettingsRow } from './settings';
-export { insertAudit, listAudit, type AuditRow, type NewAuditEntry } from './audit';
+export { insertAudit, listAudit, hasAudit, type AuditRow, type NewAuditEntry } from './audit';

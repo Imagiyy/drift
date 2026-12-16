@@ -176,7 +176,9 @@ async function runOffline(): Promise<string> {
       }
 
       const ok = pageFp === 0 && pageFn === 0;
-      pageRows.push(`| ${p.id} | ${p.category} | ${expectedCount} | ${keptCount} | ${rejected} | ${ok ? 'PASS' : 'FAIL'} |`);
+      pageRows.push(
+        `| ${p.id} | ${p.category} | ${expectedCount} | ${keptCount} | ${rejected} | ${ok ? 'PASS' : 'FAIL'} |`,
+      );
     }
 
     // 2. Candidate retrieval + finding vetting across all 25 golden issues
@@ -228,7 +230,11 @@ async function runOffline(): Promise<string> {
           chkFp++;
         }
       } else {
-        const hit = Boolean(iss.expectedDecisionId && candidateIds.has(iss.expectedDecisionId) && vetted.some((f) => f.decision.id === iss.expectedDecisionId));
+        const hit = Boolean(
+          iss.expectedDecisionId &&
+          candidateIds.has(iss.expectedDecisionId) &&
+          vetted.some((f) => f.decision.id === iss.expectedDecisionId),
+        );
         if (hit) {
           chkTp++;
           pass = true;

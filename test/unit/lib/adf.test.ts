@@ -1,11 +1,7 @@
 import type { ADFEntity } from '@atlaskit/adf-utils/types';
 import { validator } from '@atlaskit/adf-utils/validator';
 import { describe, expect, it } from 'vitest';
-import {
-  buildContextBriefComment,
-  buildDoneConflictPromptComment,
-  buildFindingsComment,
-} from '../../../src/lib/adf';
+import { buildContextBriefComment, buildDoneConflictPromptComment, buildFindingsComment } from '../../../src/lib/adf';
 
 const validateAdf = validator();
 

@@ -13,4 +13,3 @@ describe('time helpers', () => {
     expect(isExpired('not-a-date', 60_000, base)).toBe(true);
   });
 });
-

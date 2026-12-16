@@ -26,6 +26,7 @@ function IssuePanelApp() {
   const [busyId, setBusyId] = useState<string | undefined>(undefined);
   const [rechecking, setRechecking] = useState(false);
   const [notice, setNotice] = useState<string | undefined>(undefined);
+  const [actionError, setActionError] = useState<string | undefined>(undefined);
 
   if (!context || !issueKey) {
     return (
@@ -39,9 +40,12 @@ function IssuePanelApp() {
   const handleAction = async (findingId: string, status: 'dismissed' | 'resolved') => {
     setBusyId(findingId);
     setNotice(undefined);
+    setActionError(undefined);
     try {
       await invoke('setFindingStatus', { issueKey, findingId, status });
       await reload();
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusyId(undefined);
     }
@@ -50,9 +54,12 @@ function IssuePanelApp() {
   const handleRecheck = async () => {
     setRechecking(true);
     setNotice(undefined);
+    setActionError(undefined);
     try {
       await invoke('recheck', { issueKey });
       setNotice('Re-check queued. Refresh in a few seconds to view updated findings.');
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : String(e));
     } finally {
       setRechecking(false);
     }
@@ -60,6 +67,7 @@ function IssuePanelApp() {
 
   const findings = data?.findings ?? [];
   const openCount = findings.filter((f) => f.status === 'open').length;
+  const visibleError = actionError ?? error;
 
   return (
     <Stack space="space.150">
@@ -81,9 +89,9 @@ function IssuePanelApp() {
         </SectionMessage>
       ) : null}
 
-      {error ? (
+      {visibleError ? (
         <SectionMessage appearance="error">
-          <Text>{error}</Text>
+          <Text>{visibleError}</Text>
         </SectionMessage>
       ) : null}
 

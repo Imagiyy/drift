@@ -62,7 +62,12 @@ export async function updateSettings(patch: Partial<Settings>, actorAccountId = 
       0.99,
       current.minDecisionConfidence,
     ),
-    commentMode: patch.commentMode === 'panel-only' ? 'panel-only' : patch.commentMode === 'comment' ? 'comment' : current.commentMode,
+    commentMode:
+      patch.commentMode === 'panel-only'
+        ? 'panel-only'
+        : patch.commentMode === 'comment'
+          ? 'comment'
+          : current.commentMode,
     extractModel: patch.extractModel?.trim() || current.extractModel,
     checkModel: patch.checkModel?.trim() || current.checkModel,
   };
@@ -91,4 +96,3 @@ export async function updateSettings(patch: Partial<Settings>, actorAccountId = 
 export function resetSettingsCache(): void {
   cached = undefined;
 }
-

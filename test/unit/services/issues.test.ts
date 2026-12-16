@@ -207,9 +207,7 @@ describe('checkIssue idempotency and comment modes', () => {
           }
           if (query?.includes('FROM audit')) {
             return {
-              rows: prompted
-                ? [{ id: 'a-1', action: 'issue.done_prompted', target_type: 'jira', target_id: 'PAY-3' }]
-                : [],
+              rows: prompted ? [{ id: 'a-1' }] : [],
             };
           }
           if (query?.includes('FROM decisions')) return { rows: [d1] };
@@ -232,4 +230,3 @@ describe('checkIssue idempotency and comment modes', () => {
     expect(commentCount).toBe(1);
   });
 });
-

@@ -17,14 +17,24 @@ describe('issuePanel resolver authorization and actions', () => {
 
   it('lists enriched findings, updates status with audit row, and queues recheck without calling LLM', async () => {
     const f1 = makeFinding({ id: 'f-1', target_id: 'PAY-5', decision_id: 'd-1' });
-    const d1 = makeDecision({ id: 'd-1', source_quote: 'Billing must never call ledger directly', page_title: 'ADR-004' });
+    const d1 = makeDecision({
+      id: 'd-1',
+      source_quote: 'Billing must never call ledger directly',
+      page_title: 'ADR-004',
+    });
 
     mockRequestJira.mockResolvedValue({
       ok: true,
       status: 200,
       json: async () => ({
         key: 'PAY-5',
-        fields: { summary: 'Test', description: null, issuetype: { name: 'Task' }, status: { name: 'To Do' }, labels: [] },
+        fields: {
+          summary: 'Test',
+          description: null,
+          issuetype: { name: 'Task' },
+          status: { name: 'To Do' },
+          labels: [],
+        },
       }),
     });
 
@@ -62,5 +72,37 @@ describe('issuePanel resolver authorization and actions', () => {
     expect(queued).toEqual({ queued: true, issueKey: 'PAY-5' });
     expect(queuePushes).toHaveLength(1);
     expect(queuePushes[0]?.queueKey).toBe('drift-check');
+  });
+
+  it('rejects cross-issue finding mutations and invalid issue keys', async () => {
+    await expect(listIssueFindingsForUser({ issueKey: 'invalid' }, { accountId: 'u-1' })).rejects.toThrow(
+      /Missing or invalid Jira issue key/,
+    );
+
+    mockRequestJira.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        key: 'PAY-5',
+        fields: {
+          summary: 'Test',
+          description: null,
+          issuetype: { name: 'Task' },
+          status: { name: 'To Do' },
+          labels: [],
+        },
+      }),
+    });
+    mockPrepare.mockImplementation(() => {
+      const bound = { execute: vi.fn(async () => ({ rows: [] })) };
+      return { bindParams: vi.fn(() => bound), execute: bound.execute };
+    });
+
+    await expect(
+      updateFindingStatusForUser(
+        { findingId: 'finding-from-other-issue', status: 'dismissed' },
+        { extension: { issue: { key: 'PAY-5' } }, accountId: 'u-1' },
+      ),
+    ).rejects.toThrow(/does not belong to PAY-5/);
   });
 });

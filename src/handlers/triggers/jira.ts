@@ -41,7 +41,11 @@ export async function onIssueEvent(event: IssueEvent): Promise<void> {
     await checkQueue.push({ body: { issueKey }, delayInSeconds: 20, concurrency: CHECK_CONCURRENCY });
   }
   if (isDoneTransitionEvent(event)) {
-    await checkQueue.push({ body: { issueKey, mode: 'done-prompt' }, delayInSeconds: 10, concurrency: CHECK_CONCURRENCY });
+    await checkQueue.push({
+      body: { issueKey, mode: 'done-prompt' },
+      delayInSeconds: 10,
+      concurrency: CHECK_CONCURRENCY,
+    });
   }
 }
 

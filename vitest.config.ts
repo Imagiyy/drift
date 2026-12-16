@@ -9,6 +9,10 @@ export default defineConfig({
       provider: 'v8',
       include: ['src/lib/**/*.ts', 'src/services/**/*.ts'],
       exclude: ['src/**/*.d.ts'],
+      thresholds: {
+        lines: 80,
+        statements: 80,
+      },
     },
   },
 });

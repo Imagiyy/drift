@@ -39,7 +39,9 @@ describe('selectCandidates', () => {
     const all = [
       makeDecision({ id: 'a', statement: 'Billing service calls ledger through the event bus' }),
       makeDecision({ id: 'b', statement: 'Billing service calls ledger only via events' }),
-      ...Array.from({ length: 10 }, (_, i) => makeDecision({ id: `n${i}`, statement: `Unrelated frontend convention ${i}` })),
+      ...Array.from({ length: 10 }, (_, i) =>
+        makeDecision({ id: `n${i}`, statement: `Unrelated frontend convention ${i}` }),
+      ),
     ];
     const picked = selectCandidates('billing ledger call', all, new Map([['a', 5]]), 2);
     expect(picked.map((d) => d.id)).toEqual(['b', 'a']);

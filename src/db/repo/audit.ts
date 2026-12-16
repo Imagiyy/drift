@@ -45,9 +45,15 @@ export async function insertAudit(entry: NewAuditEntry): Promise<string> {
 export async function listAudit(limit = 50): Promise<AuditRow[]> {
   await ensureSchema();
   const safeLimit = Math.max(1, Math.min(1000, Math.trunc(Number(limit) || 50)));
-  const r = await sql
-    .prepare<AuditRow>(`SELECT * FROM audit ORDER BY created_at DESC LIMIT ${safeLimit}`)
-    .execute();
+  const r = await sql.prepare<AuditRow>(`SELECT * FROM audit ORDER BY created_at DESC LIMIT ${safeLimit}`).execute();
   return r.rows;
 }
 
+export async function hasAudit(action: string, targetType: string, targetId: string): Promise<boolean> {
+  await ensureSchema();
+  const r = await sql
+    .prepare<{ id: string }>('SELECT id FROM audit WHERE action = ? AND target_type = ? AND target_id = ? LIMIT 1')
+    .bindParams(action, targetType, targetId)
+    .execute();
+  return r.rows.length > 0;
+}
