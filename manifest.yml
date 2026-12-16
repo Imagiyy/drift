@@ -258,3 +258,11 @@ app:
   runtime:
     name: nodejs22.x
   id: ari:cloud:ecosystem::app/c2d3b99a-a815-4d31-b034-e3b7072953ad
+  rovo:
+    tag: drift
+    description: Check Jira issues, PRs, and code diffs against Confluence decisions.
+    keywords:
+      - decisions
+      - adr
+      - drift
+      - architecture
