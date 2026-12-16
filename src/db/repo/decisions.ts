@@ -74,9 +74,9 @@ const DECISION_WITH_SOURCE = `
 export async function listDecisions(limit = 2000, includeSuperseded = false): Promise<DecisionWithSource[]> {
   await ensureSchema();
   const where = includeSuperseded ? '' : " WHERE d.status != 'superseded'";
+  const safeLimit = Math.max(1, Math.min(5000, Math.trunc(Number(limit) || 2000)));
   const r = await sql
-    .prepare<DecisionWithSource>(`${DECISION_WITH_SOURCE}${where} ORDER BY d.created_at DESC LIMIT ?`)
-    .bindParams(limit)
+    .prepare<DecisionWithSource>(`${DECISION_WITH_SOURCE}${where} ORDER BY d.created_at DESC LIMIT ${safeLimit}`)
     .execute();
   return r.rows;
 }

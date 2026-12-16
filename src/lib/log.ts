@@ -15,5 +15,10 @@ export const log = {
 };
 
 export function errMessage(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
+  if (!(e instanceof Error)) return String(e);
+  const extra = e as Error & { code?: unknown; context?: unknown };
+  if (extra.context && typeof extra.context === 'object') {
+    return `${e.message}${extra.code ? ` (${String(extra.code)})` : ''}: ${JSON.stringify(extra.context).slice(0, 400)}`;
+  }
+  return e.message;
 }

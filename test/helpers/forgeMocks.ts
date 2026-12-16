@@ -18,10 +18,12 @@ export class FakeQueue {
 export class FakeInvocationError extends Error {
   readonly retryAfter?: number;
   readonly retryReason?: string;
-  constructor(opts: { retryAfter?: number; retryReason?: string } = {}) {
+  readonly retryData?: unknown;
+  constructor(opts: { retryAfter?: number; retryReason?: string; retryData?: unknown } = {}) {
     super(opts.retryReason ?? 'InvocationError');
     this.retryAfter = opts.retryAfter;
     this.retryReason = opts.retryReason;
+    this.retryData = opts.retryData;
   }
 }
 

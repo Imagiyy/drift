@@ -11,20 +11,24 @@ describe('consumer retry and error handling', () => {
     const err = retryFor(new Error('FORGE_LLMS_USAGE_QUOTA_EXCEEDED 429')) as unknown as {
       retryAfter?: number;
       retryReason?: string;
+      retryData?: unknown;
     };
     expect(err).toBeInstanceOf(InvocationError);
     expect(err.retryAfter).toBe(120);
     expect(err.retryReason).toBe(InvocationErrorCode.FUNCTION_UPSTREAM_RATE_LIMITED);
+    expect(err.retryData).toEqual({});
   });
 
   it('classifies transient failures with 30s retry backoff', () => {
     const err = retryFor(new Error('ECONNRESET')) as unknown as {
       retryAfter?: number;
       retryReason?: string;
+      retryData?: unknown;
     };
     expect(err).toBeInstanceOf(InvocationError);
     expect(err.retryAfter).toBe(30);
     expect(err.retryReason).toBe(InvocationErrorCode.FUNCTION_RETRY_REQUEST);
+    expect(err.retryData).toEqual({});
   });
 
   it('returns InvocationError instead of throwing from indexPageConsumer and checkIssueConsumer', async () => {
