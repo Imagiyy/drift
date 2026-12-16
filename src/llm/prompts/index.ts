@@ -1,2 +1,3 @@
 export { EXTRACT_SYSTEM, extractUser } from './extract';
 export { CHECK_SYSTEM, checkUser, type PromptDecision } from './check';
+export { SUPERSEDE_SYSTEM, supersedeUser } from './supersede';

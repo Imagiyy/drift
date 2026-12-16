@@ -2,6 +2,7 @@ export { getPage, deletePage, type PageRow } from './pages';
 export {
   replacePageDecisions,
   listDecisions,
+  markDecisionsSuperseded,
   type DecisionRow,
   type DecisionWithSource,
   type NewDecision,

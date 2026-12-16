@@ -7,6 +7,7 @@ import { log } from '../lib/log';
 import { completeJson } from '../llm/client';
 import { EXTRACT_SYSTEM, extractUser } from '../llm/prompts';
 import { ExtractedDecision, ExtractionResult, parseEach } from '../llm/schemas';
+import { detectAndMarkSupersessions } from './supersession';
 import type { IndexOutcome } from '../types/decision';
 
 export type { IndexOutcome };
@@ -70,7 +71,16 @@ export async function indexPage(pageId: string): Promise<IndexOutcome> {
     rawDecisions.push(...out.decisions);
   }
   const { kept, rejected } = vetDecisions(rawDecisions, text);
-  await repo.replacePageDecisions(meta, kept);
+  const newIds = await repo.replacePageDecisions(meta, kept);
+  await detectAndMarkSupersessions(
+    pageId,
+    kept.map((d, i) => ({
+      id: newIds[i]!,
+      statement: d.statement,
+      scope: d.scope,
+      rationale: d.rationale,
+    })),
+  );
   log.info('index.page', { pageId, title: page.title, chunks: chunks.length, decisions: kept.length, rejected });
   return { status: 'indexed', decisions: kept.length, rejected };
 }

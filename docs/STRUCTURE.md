@@ -92,7 +92,7 @@ drift/
 │   │       ├── index.ts                           re-exports
 │   │       ├── extract.ts                         decision extraction                                 [P2·A]
 │   │       ├── check.ts                           change vs decisions                                 [P2·A]
-│   │       ├── supersede.ts               🆕      does decision X replace decision Y?                  [P2·A]
+│   │       ├── supersede.ts               ✅      does decision X replace decision Y?                  [P2·A]
 │   │       ├── brief.ts                   🆕      assignable-agent context brief                       [P3·B]
 │   │       └── stale.ts                   🆕      does merged change make a decision outdated?         [P5·D]
 │   │
@@ -120,7 +120,7 @@ drift/
 │   │   ├── issues.ts                      ✅      Jira check flow + comment                            [P3·B]
 │   │   ├── pullRequests.ts                🆕      PR check flow + comment + status                     [P4·C]
 │   │   ├── brief.ts                       🆕      assignable-agent context brief                       [P3·B]
-│   │   ├── supersession.ts                🆕      mark older decisions superseded                      [P2·A]
+│   │   ├── supersession.ts                ✅      mark older decisions superseded                      [P2·A]
 │   │   ├── staleness.ts                   🆕      possibly-stale detection + owner task               [P5·D]
 │   │   ├── ownership.ts                   🆕      decision/page → owner + team (TWG, REST fallback)    [P5·D]
 │   │   ├── whyChain.ts                    🆕      issue/PR/path → pages → decisions                    [P5·D]
