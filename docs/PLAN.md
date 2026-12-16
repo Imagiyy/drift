@@ -2,6 +2,8 @@
 
 > **One-liner:** Drift turns the decisions buried in Confluence into enforceable, cited records, and checks Jira issues, Bitbucket pull requests and AI coding agents against them before contradictions ship.
 
+**Agents: start with [`AGENTS.md`](../AGENTS.md), then this plan, [`STRUCTURE.md`](STRUCTURE.md) (where files go), [`FORGE_REFERENCE.md`](FORGE_REFERENCE.md) (verified APIs) and [`LANE_PROMPTS.md`](LANE_PROMPTS.md) (kick-off prompts).**
+
 This plan covers the **full scope** and is meant to be executed with AI coding agents (Claude Code / Gemini) working in parallel lanes. It is organised into phases. Each phase has goals, tasks, deliverables and acceptance criteria. Phases 0–1 come first and gate everything else; phases 2–6 run in parallel lanes; phases 7–8 close it out.
 
 ---
