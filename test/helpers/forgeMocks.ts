@@ -34,13 +34,13 @@ export const mockChat = vi.fn();
 export const mockRequestConfluence = vi.fn();
 export const mockRequestJira = vi.fn();
 export const mockRequestBitbucket = vi.fn();
-export const mockExecuteRaw = vi.fn(async () => ({ rows: [] as unknown[] }));
-export const mockPrepare = vi.fn(() => {
+export const mockExecuteRaw = vi.fn(async (): Promise<{ rows: unknown[] }> => ({ rows: [] }));
+export const mockPrepare = vi.fn((_query?: string) => {
   const bound = {
-    execute: vi.fn(async () => ({ rows: [] as unknown[] })),
+    execute: vi.fn(async (): Promise<{ rows: unknown }> => ({ rows: [] })),
   };
   return {
-    bindParams: vi.fn(() => bound),
+    bindParams: vi.fn((..._args: unknown[]) => bound),
     execute: bound.execute,
   };
 });

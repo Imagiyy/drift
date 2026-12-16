@@ -83,7 +83,7 @@ drift/
 │   │   ├── chunk.ts                       ✅      split long pages by heading for extraction           [P2·A]
 │   │   ├── keys.ts                        🆕      Jira key parsing from PR titles/branches/commits      [P4·C]
 │   │   ├── hmac.ts                        🆕      sign/verify web-trigger requests (option C bridge)    [P4·C]
-│   │   └── time.ts                        🆕      MySQL datetime helpers, TTL checks                    [P2·A]
+│   │   └── time.ts                        ✅      MySQL datetime helpers, TTL checks                    [P2·A]
 │   │
 │   ├── llm/
 │   │   ├── client.ts                      ✅      Forge LLM chat → JSON, usage logging
@@ -103,8 +103,8 @@ drift/
 │   │       ├── pages.ts                           pages table
 │   │       ├── decisions.ts                       decisions table (+ status, supersession)            [P2·A]
 │   │       ├── findings.ts                        findings table (+ bitbucket-pr, context JSON)
-│   │       ├── settings.ts                🆕      settings table (v004)                                [P2·A]
-│   │       ├── audit.ts                   🆕      audit table (v005)                                   [P2·A]
+│   │       ├── settings.ts                ✅      settings table (v004)                                [P2·A]
+│   │       ├── audit.ts                   ✅      audit table (v005)                                   [P2·A]
 │   │       └── links.ts                   🆕      relationship cache (v006)                            [P5·D]
 │   │
 │   ├── atlassian/                                 Thin REST/GraphQL wrappers: no business logic
@@ -124,7 +124,7 @@ drift/
 │   │   ├── staleness.ts                   🆕      possibly-stale detection + owner task               [P5·D]
 │   │   ├── ownership.ts                   🆕      decision/page → owner + team (TWG, REST fallback)    [P5·D]
 │   │   ├── whyChain.ts                    🆕      issue/PR/path → pages → decisions                    [P5·D]
-│   │   ├── settings.ts                    🆕      getSettings() with defaults + caching                [P2·A]
+│   │   ├── settings.ts                    ✅      getSettings() with defaults + caching                [P2·A]
 │   │   └── bridge.ts                      🆕      cross-install decision access (§2.1 option C/D)      [P4·C]
 │   │
 │   ├── handlers/                          ✅      split from events.ts / actions.ts                    [P2.0·I]

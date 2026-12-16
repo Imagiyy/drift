@@ -1,0 +1,52 @@
+import { sql } from '@forge/sql';
+import { randomUUID } from 'node:crypto';
+import { mysqlNow } from '../../lib/time';
+import { ensureSchema } from '../schema';
+
+export interface AuditRow {
+  id: string;
+  actor_account_id: string;
+  action: string;
+  target_type: string;
+  target_id: string;
+  details: string;
+  created_at: string;
+}
+
+export interface NewAuditEntry {
+  actorAccountId: string;
+  action: string;
+  targetType: string;
+  targetId: string;
+  details?: Record<string, unknown>;
+}
+
+export async function insertAudit(entry: NewAuditEntry): Promise<string> {
+  await ensureSchema();
+  const id = randomUUID();
+  await sql
+    .prepare(
+      `INSERT INTO audit (id, actor_account_id, action, target_type, target_id, details, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .bindParams(
+      id,
+      entry.actorAccountId || 'unknown',
+      entry.action,
+      entry.targetType,
+      entry.targetId,
+      JSON.stringify(entry.details ?? {}),
+      mysqlNow(),
+    )
+    .execute();
+  return id;
+}
+
+export async function listAudit(limit = 50): Promise<AuditRow[]> {
+  await ensureSchema();
+  const r = await sql
+    .prepare<AuditRow>('SELECT * FROM audit ORDER BY created_at DESC LIMIT ?')
+    .bindParams(limit)
+    .execute();
+  return r.rows;
+}

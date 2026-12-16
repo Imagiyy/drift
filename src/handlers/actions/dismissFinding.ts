@@ -8,11 +8,16 @@ export const dismissFinding = (payload: ActionPayload, context?: ActionContext) 
     const status = str(payload.resolution) === 'resolved' ? 'resolved' : 'dismissed';
     const who = context?.principal?.accountId ?? context?.accountId ?? 'unknown';
     const ok = await repo.setFindingStatus(id, status, who);
-    return ok
-      ? {
-          findingId: id,
-          status,
-          note: 'Thanks. Drift will not raise this again here, and down-weights this decision for similar changes.',
-        }
-      : { error: `No finding with id ${id}.` };
+    if (!ok) return { error: `No finding with id ${id}.` };
+    await repo.insertAudit({
+      actorAccountId: who,
+      action: `finding.${status}`,
+      targetType: 'finding',
+      targetId: id,
+    });
+    return {
+      findingId: id,
+      status,
+      note: 'Thanks. Drift will not raise this again here, and down-weights this decision for similar changes.',
+    };
   });
