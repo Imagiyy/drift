@@ -195,7 +195,8 @@ drift/
 │   │   ├── events/*.json                  🆕      real trigger payloads captured with forge logs
 │   │   └── llm/*.json                     🆕      recorded model outputs (good, malformed, injected)
 │   ├── unit/
-│   │   ├── lib/        text · json · rank · adf · markdown · diff · chunk · keys · hmac       (✅ existing moved here)
+│   │   ├── db/         decisions
+│   │   ├── lib/        text · json · rank · adf · time · markdown · diff · chunk · keys · hmac  (✅ existing moved here)
 │   │   ├── services/   indexer · checker · issues · pullRequests · brief · staleness · whyChain · supersession
 │   │   └── handlers/   triggers · consumers · actions (input validation, error shapes)
 │   └── integration/
@@ -298,8 +299,9 @@ Scopes are added only by the PR that introduces the module needing them, with a 
 | v005 | `audit` table | ✅ P2·A |
 | v006 | `links` table | P5·D |
 | v007 | decisions: `status`, `stale_reason`, `stale_since`, `source_kind`, `superseded_by` | ✅ P2·A |
-| v008 | findings: `context` JSON, index on `(target_type, status)` | P4·C |
-| v009 | pages: `team_id`, `owner_team_name` | P5·D |
+| v008 | `issue_checks` table (issue text hash skip for idempotency) | ✅ P2·A |
+| v009 | findings: `context` JSON, index on `(target_type, status)` | P4·C |
+| v010 | pages: `team_id`, `owner_team_name` | P5·D |
 
 Pick the next free number when you add a migration, and never edit one that is already merged.
 

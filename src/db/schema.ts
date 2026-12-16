@@ -90,6 +90,14 @@ const MIGRATIONS: Array<[string, string]> = [
       ADD COLUMN source_kind VARCHAR(32) NOT NULL DEFAULT 'confluence',
       ADD COLUMN superseded_by VARCHAR(64) NULL`,
   ],
+  [
+    'v008_issue_checks',
+    `CREATE TABLE IF NOT EXISTS issue_checks (
+      issue_key VARCHAR(64) PRIMARY KEY,
+      content_hash VARCHAR(16) NOT NULL,
+      checked_at DATETIME NOT NULL
+    )`,
+  ],
 ];
 
 let ready: Promise<void> | undefined;
