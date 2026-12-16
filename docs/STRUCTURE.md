@@ -24,7 +24,7 @@ drift/
 ├── .github/
 │   ├── workflows/
 │   │   ├── ci.yml                         ✅      typecheck + lint + tests on every push/PR           [F]
-│   │   └── eval.yml                       🆕      manual: runs eval harness, uploads report artifact   [P2·A]
+│   │   └── eval.yml                       ✅      manual: runs eval harness, uploads report artifact   [P2·A]
 │   ├── pull_request_template.md           🆕      summary, phase/task ids, test evidence, screenshots  [I]
 │   └── ISSUE_TEMPLATE/
 │       ├── bug.md                         🆕                                                           [I]
@@ -202,7 +202,7 @@ drift/
 │       ├── indexAndCheck.test.ts          🆕      page → decisions → issue → finding with fakes        [P7·F]
 │       └── prFlow.test.ts                 🆕                                                           [P7·F]
 │
-├── eval/                                  🆕      Quality measurement (precision/recall)              [P2·A]
+├── eval/                                  ✅      Quality measurement (precision/recall)              [P2·A]
 │   ├── README.md                                  how to run, how to add cases
 │   ├── golden/
 │   │   ├── pages.json                             15 pages + expected decisions
@@ -251,7 +251,7 @@ drift/
     ├── CODING_AGENTS.md                   🆕      MCP setup + CLAUDE.md/Cursor rules snippet           [P4·C]
     ├── SECURITY.md                        🆕      threat model + review results                        [P7·F]
     ├── COST.md                            🆕      measured LLM/invocation costs                        [P7·F]
-    ├── EVAL.md                            🆕      latest eval results + methodology                    [P2·A]
+    ├── EVAL.md                            ✅      latest eval results + methodology                    [P2·A]
     ├── adr/                               🆕      Drift's OWN decisions (Drift can index itself!)
     │   ├── 0001-forge-llm-over-external-api.md
     │   ├── 0002-bm25-not-vectors.md

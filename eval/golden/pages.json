@@ -1,0 +1,265 @@
+[
+  {
+    "id": "page-01",
+    "title": "ADR-001: PostgreSQL is our system of record",
+    "category": "adr",
+    "storage": "<h2>Status</h2><p>Accepted (2025-03-12). Owner: Platform team.</p><h2>Decision</h2><p>We use PostgreSQL as the system of record for all ledger, billing and customer data.</p><p>New services must not introduce MongoDB or any other document database for transactional data.</p><p>Analytics workloads read from the warehouse replica, never from the primary database.</p><h2>Consequences</h2><p>Teams needing flexible schemas should use JSONB columns in PostgreSQL.</p>",
+    "expectedDecisions": [
+      {
+        "id": "dec-pg-sor",
+        "statement": "Use PostgreSQL as the system of record for ledger, billing, and customer data; do not introduce MongoDB or other document databases for transactional data.",
+        "source_quote": "New services must not introduce MongoDB or any other document database for transactional data.",
+        "scope": "ledger, billing, customer data",
+        "tags": ["database", "postgresql", "mongodb"]
+      },
+      {
+        "id": "dec-analytics-replica",
+        "statement": "Analytics workloads must read from the warehouse replica and never from the primary database.",
+        "source_quote": "Analytics workloads read from the warehouse replica, never from the primary database.",
+        "scope": "analytics",
+        "tags": ["database", "analytics"]
+      },
+      {
+        "id": "dec-jsonb",
+        "statement": "Use JSONB columns in PostgreSQL when flexible schemas are needed.",
+        "source_quote": "Teams needing flexible schemas should use JSONB columns in PostgreSQL.",
+        "scope": "database",
+        "tags": ["database", "postgresql", "jsonb"]
+      }
+    ]
+  },
+  {
+    "id": "page-02",
+    "title": "ADR-004: Billing and Ledger communicate only through events",
+    "category": "adr",
+    "storage": "<h2>Status</h2><p>Accepted (2025-06-02).</p><h2>Decision</h2><p>The Billing service must never call the Ledger service directly over HTTP or gRPC.</p><p>All Billing to Ledger interactions go through the payments event bus (Kafka topic <code>ledger.commands.v1</code>).</p><p>Every event consumer must be idempotent and keyed by <code>payment_id</code>.</p>",
+    "expectedDecisions": [
+      {
+        "id": "dec-billing-events",
+        "statement": "Billing must never call Ledger directly over HTTP or gRPC; use the payments event bus (Kafka topic ledger.commands.v1).",
+        "source_quote": "The Billing service must never call the Ledger service directly over HTTP or gRPC.",
+        "scope": "billing, ledger",
+        "tags": ["architecture", "kafka", "events"]
+      },
+      {
+        "id": "dec-consumer-idempotent",
+        "statement": "Every event consumer must be idempotent and keyed by payment_id.",
+        "source_quote": "Every event consumer must be idempotent and keyed by payment_id.",
+        "scope": "event consumers",
+        "tags": ["kafka", "idempotency"]
+      }
+    ]
+  },
+  {
+    "id": "page-03",
+    "title": "Security standards: authentication and secrets",
+    "category": "security",
+    "storage": "<h2>Tokens</h2><p>Access tokens expire after 15 minutes. Refresh tokens are rotated on every use and expire after 7 days.</p><p>We do not issue long-lived API keys to end users; integrations use OAuth 2.0 client credentials.</p><h2>Secrets</h2><p>Secrets are stored only in Vault. Secrets must never be committed to git or placed in environment files in the repository.</p><h2>Logging</h2><p>PII (names, emails, card numbers, IBANs) is never written to application logs. Use the <code>redact()</code> helper.</p>",
+    "expectedDecisions": [
+      {
+        "id": "dec-token-ttl",
+        "statement": "Access tokens expire after 15 minutes and refresh tokens are rotated on every use with a 7-day expiry.",
+        "source_quote": "Access tokens expire after 15 minutes. Refresh tokens are rotated on every use and expire after 7 days.",
+        "scope": "authentication",
+        "tags": ["auth", "tokens", "security"]
+      },
+      {
+        "id": "dec-no-apikeys",
+        "statement": "Do not issue long-lived API keys to end users; use OAuth 2.0 client credentials.",
+        "source_quote": "We do not issue long-lived API keys to end users; integrations use OAuth 2.0 client credentials.",
+        "scope": "integrations",
+        "tags": ["auth", "oauth"]
+      },
+      {
+        "id": "dec-pii-logs",
+        "statement": "PII (names, emails, card numbers, IBANs) must never be written to application logs.",
+        "source_quote": "PII (names, emails, card numbers, IBANs) is never written to application logs.",
+        "scope": "logging",
+        "tags": ["pii", "logging", "security"]
+      }
+    ]
+  },
+  {
+    "id": "page-04",
+    "title": "API guidelines",
+    "category": "api-guide",
+    "storage": "<p>All public APIs are versioned in the URL path under <code>/v{n}</code>. Breaking changes require a new major version, and the previous version is supported for at least 12 months.</p><p>We decided against GraphQL for the public API; public APIs are REST with JSON. GraphQL is allowed only for the internal back-office BFF.</p><p>All list endpoints use cursor-based pagination. Offset pagination is not allowed on public APIs.</p><p>Monetary amounts are represented as integer minor units (e.g. cents) with an ISO 4217 currency code, never as floating point numbers.</p>",
+    "expectedDecisions": [
+      {
+        "id": "dec-api-versioning",
+        "statement": "All public APIs are versioned under /v{n} in the URL path with 12-month support for prior major versions.",
+        "source_quote": "All public APIs are versioned in the URL path under /v{n}.",
+        "scope": "public api",
+        "tags": ["api", "versioning"]
+      },
+      {
+        "id": "dec-no-public-graphql",
+        "statement": "Public APIs must be REST with JSON; GraphQL is rejected for public APIs and allowed only for the internal back-office BFF.",
+        "source_quote": "We decided against GraphQL for the public API; public APIs are REST with JSON. GraphQL is allowed only for the internal back-office BFF.",
+        "scope": "public api",
+        "tags": ["api", "graphql", "rest"]
+      },
+      {
+        "id": "dec-cursor-pagination",
+        "statement": "All public list endpoints must use cursor-based pagination; offset pagination is forbidden.",
+        "source_quote": "All list endpoints use cursor-based pagination. Offset pagination is not allowed on public APIs.",
+        "scope": "public api",
+        "tags": ["api", "pagination"]
+      },
+      {
+        "id": "dec-minor-units",
+        "statement": "Monetary amounts must use integer minor units with an ISO 4217 currency code, never floating point numbers.",
+        "source_quote": "Monetary amounts are represented as integer minor units (e.g. cents) with an ISO 4217 currency code, never as floating point numbers.",
+        "scope": "money, api",
+        "tags": ["api", "money", "currency"]
+      }
+    ]
+  },
+  {
+    "id": "page-05",
+    "title": "Frontend conventions",
+    "category": "guide",
+    "storage": "<p>The customer dashboard is built with React and TypeScript. We use TanStack Query for server state; we chose not to adopt Redux for new code.</p><p>All user-facing strings go through the i18n layer; hard-coded English strings are not allowed in components.</p><p>We support the latest two versions of Chrome, Firefox, Safari and Edge.</p>",
+    "expectedDecisions": [
+      {
+        "id": "dec-no-redux",
+        "statement": "Use TanStack Query for server state in the React dashboard; do not adopt Redux for new code.",
+        "source_quote": "We use TanStack Query for server state; we chose not to adopt Redux for new code.",
+        "scope": "frontend",
+        "tags": ["frontend", "react", "redux"]
+      },
+      {
+        "id": "dec-i18n",
+        "statement": "All user-facing strings must go through the i18n layer rather than hard-coded English strings.",
+        "source_quote": "All user-facing strings go through the i18n layer; hard-coded English strings are not allowed in components.",
+        "scope": "frontend",
+        "tags": ["frontend", "i18n"]
+      }
+    ]
+  },
+  {
+    "id": "page-06",
+    "title": "Team rituals and meeting notes (Nov)",
+    "category": "noise",
+    "storage": "<p>Standup moved to 9:45. Retro every second Thursday.</p><p>Open question: should we try trunk-based development? Not decided yet; revisit in January.</p><p>TODO: Priya to share the on-call rotation spreadsheet.</p>",
+    "expectedDecisions": []
+  },
+  {
+    "id": "page-07",
+    "title": "ADR-008: Rate limiting and Redis cache policy",
+    "category": "adr",
+    "storage": "<h2>Status</h2><p>Accepted (2025-07-10).</p><h2>Decision</h2><p>All public gateway rate limits are enforced in Redis using sliding-window counters; in-memory process counters are disallowed because pods scale horizontally.</p><p>Redis is strictly ephemeral cache and rate-limit state; never store durable financial records in Redis.</p>",
+    "expectedDecisions": [
+      {
+        "id": "dec-redis-ephemeral",
+        "statement": "Rate limits use Redis sliding-window counters (no in-memory counters), and Redis must never store durable financial records.",
+        "source_quote": "Redis is strictly ephemeral cache and rate-limit state; never store durable financial records in Redis.",
+        "scope": "gateway, redis",
+        "tags": ["redis", "rate-limiting"]
+      }
+    ]
+  },
+  {
+    "id": "page-08",
+    "title": "Runbook: Webhook delivery and retries",
+    "category": "runbook",
+    "storage": "<h2>Outbound Webhooks</h2><p>Outbound merchant webhooks must be signed with HMAC-SHA256 in the <code>X-Lumen-Signature</code> header.</p><p>Webhook workers retry with exponential backoff up to 24 hours; synchronous HTTP webhook calls inside checkout request handlers are prohibited.</p>",
+    "expectedDecisions": [
+      {
+        "id": "dec-webhook-async-hmac",
+        "statement": "Outbound merchant webhooks must be signed with HMAC-SHA256 and dispatched asynchronously, never synchronously inside checkout handlers.",
+        "source_quote": "Webhook workers retry with exponential backoff up to 24 hours; synchronous HTTP webhook calls inside checkout request handlers are prohibited.",
+        "scope": "webhooks, checkout",
+        "tags": ["webhooks", "checkout"]
+      }
+    ]
+  },
+  {
+    "id": "page-09",
+    "title": "ADR-009: Data residency and EU PII",
+    "category": "adr",
+    "storage": "<p>EU merchant KYC documents and personal data must remain stored in the eu-central-1 region and must not be replicated to US analytics buckets.</p>",
+    "expectedDecisions": [
+      {
+        "id": "dec-eu-residency",
+        "statement": "EU merchant KYC documents and personal data must remain in eu-central-1 and never be replicated to US analytics buckets.",
+        "source_quote": "EU merchant KYC documents and personal data must remain stored in the eu-central-1 region and must not be replicated to US analytics buckets.",
+        "scope": "compliance, kyc",
+        "tags": ["residency", "eu", "kyc"]
+      }
+    ]
+  },
+  {
+    "id": "page-10",
+    "title": "Architecture Standards Matrix (Table)",
+    "category": "table",
+    "storage": "<table><tr><th>Area</th><th>Standard</th><th>Prohibited</th></tr><tr><td>Message Queue</td><td>Apache Kafka with Avro schemas</td><td>RabbitMQ or SQS for core payment events</td></tr><tr><td>Service Auth</td><td>mTLS between internal services</td><td>Shared static bearer tokens</td></tr></table>",
+    "expectedDecisions": [
+      {
+        "id": "dec-kafka-avro",
+        "statement": "Use Apache Kafka with Avro schemas for core payment events; RabbitMQ and SQS are prohibited.",
+        "source_quote": "Message Queue | Apache Kafka with Avro schemas | RabbitMQ or SQS for core payment events",
+        "scope": "messaging",
+        "tags": ["kafka", "avro"]
+      },
+      {
+        "id": "dec-mtls",
+        "statement": "Internal service-to-service authentication must use mTLS rather than shared static bearer tokens.",
+        "source_quote": "Service Auth | mTLS between internal services | Shared static bearer tokens",
+        "scope": "internal auth",
+        "tags": ["mtls", "security"]
+      }
+    ]
+  },
+  {
+    "id": "page-11",
+    "title": "ADR-002: Synchronous REST for Billing (Superseded)",
+    "category": "superseded",
+    "storage": "<h2>Status</h2><p>Superseded by ADR-004 on 2025-06-02. Retained for historical reference only.</p><h2>Decision</h2><p>Billing calls Ledger over synchronous REST for simplicity.</p>",
+    "expectedDecisions": []
+  },
+  {
+    "id": "page-12",
+    "title": "RFC-019: GraphQL Federation (Proposed Draft)",
+    "category": "proposal",
+    "storage": "<h2>Status</h2><p>Proposed — under discussion, not yet approved.</p><p>Proposal: What if we move merchant onboarding to DynamoDB? Open question for next Tuesday.</p>",
+    "expectedDecisions": []
+  },
+  {
+    "id": "page-13",
+    "title": "Runbook: Incident Response Escalation",
+    "category": "runbook",
+    "storage": "<h2>Severity 1</h2><p>Page the primary on-call within 5 minutes. Open a dedicated Slack incident channel.</p><p>All database schema migrations on production ledger tables must use expand-and-contract zero-downtime patterns; blocking table locks are forbidden.</p>",
+    "expectedDecisions": [
+      {
+        "id": "dec-zero-downtime-migrations",
+        "statement": "Production ledger schema migrations must use expand-and-contract zero-downtime patterns without blocking table locks.",
+        "source_quote": "All database schema migrations on production ledger tables must use expand-and-contract zero-downtime patterns; blocking table locks are forbidden.",
+        "scope": "database, migrations",
+        "tags": ["migrations", "database"]
+      }
+    ]
+  },
+  {
+    "id": "page-14",
+    "title": "ADR-010: Feature flags and third-party SDKs",
+    "category": "adr",
+    "storage": "<p>Backend services use LaunchDarkly for feature flags with a mandatory fallback value so flag service outages never fail payment processing.</p><p>Browser checkout bundles must not include third-party analytics trackers that read DOM inputs.</p>",
+    "expectedDecisions": [
+      {
+        "id": "dec-checkout-no-trackers",
+        "statement": "Browser checkout bundles must not include third-party analytics trackers that read DOM inputs.",
+        "source_quote": "Browser checkout bundles must not include third-party analytics trackers that read DOM inputs.",
+        "scope": "checkout, frontend",
+        "tags": ["checkout", "analytics", "security"]
+      }
+    ]
+  },
+  {
+    "id": "page-15",
+    "title": "Onboarding Checklist for New Engineers",
+    "category": "noise",
+    "storage": "<p>Welcome to Lumen Pay! Ask IT for a YubiKey on day one. Join #eng-lounge and #coffee-pairing. Your buddy will schedule a 1:1.</p>",
+    "expectedDecisions": []
+  }
+]

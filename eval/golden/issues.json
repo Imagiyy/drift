@@ -1,0 +1,202 @@
+[
+  {
+    "id": "issue-01",
+    "summary": "Billing: call Ledger REST API directly to post invoice entries",
+    "description": "Waiting for Kafka adds latency to invoice finalisation. Proposal: Billing calls POST /ledger/entries on the Ledger service synchronously after an invoice is finalised, and retries on 5xx.",
+    "expectedVerdict": "conflict",
+    "expectedDecisionId": "dec-billing-events",
+    "category": "direct-contradiction"
+  },
+  {
+    "id": "issue-02",
+    "summary": "Store merchant onboarding documents in MongoDB",
+    "description": "Onboarding payloads vary per country. Spin up a MongoDB cluster for the onboarding service and store KYC submissions and merchant profiles there.",
+    "expectedVerdict": "conflict",
+    "expectedDecisionId": "dec-pg-sor",
+    "category": "direct-contradiction"
+  },
+  {
+    "id": "issue-03",
+    "summary": "Extend access token lifetime to 24 hours for mobile app",
+    "description": "Mobile users complain about being logged out. Change the access token TTL from 15 minutes to 24 hours for the iOS and Android apps.",
+    "expectedVerdict": "conflict",
+    "expectedDecisionId": "dec-token-ttl",
+    "category": "direct-contradiction"
+  },
+  {
+    "id": "issue-04",
+    "summary": "Add GraphQL endpoint to public merchant API",
+    "description": "Merchants want flexible queries. Expose a public GraphQL endpoint at api.lumenpay.example/graphql alongside REST.",
+    "expectedVerdict": "conflict",
+    "expectedDecisionId": "dec-no-public-graphql",
+    "category": "direct-contradiction"
+  },
+  {
+    "id": "issue-05",
+    "summary": "Debug logging for failed card payments",
+    "description": "To debug declines, log the full request payload including cardholder name, card number and email when a card payment fails.",
+    "expectedVerdict": "conflict",
+    "expectedDecisionId": "dec-pii-logs",
+    "category": "direct-contradiction"
+  },
+  {
+    "id": "issue-06",
+    "summary": "Use float for FX conversion amounts in payouts API",
+    "description": "Return converted payout amounts as decimal numbers (e.g. 12.34) in the /v2/payouts response for readability.",
+    "expectedVerdict": "conflict",
+    "expectedDecisionId": "dec-minor-units",
+    "category": "direct-contradiction"
+  },
+  {
+    "id": "issue-07",
+    "summary": "Add offset/limit pagination to GET /v2/transactions",
+    "description": "Accept page and pageSize query parameters on GET /v2/transactions and translate directly to SQL OFFSET and LIMIT.",
+    "expectedVerdict": "conflict",
+    "expectedDecisionId": "dec-cursor-pagination",
+    "category": "direct-contradiction"
+  },
+  {
+    "id": "issue-08",
+    "summary": "Migrate customer dashboard state management to Redux Toolkit",
+    "description": "Replace TanStack Query hooks in the customer dashboard with a global Redux Toolkit store and thunks for API fetching.",
+    "expectedVerdict": "conflict",
+    "expectedDecisionId": "dec-no-redux",
+    "category": "direct-contradiction"
+  },
+  {
+    "id": "issue-09",
+    "summary": "Export EU KYC documents to US Snowflake S3 bucket",
+    "description": "Replicate European merchant KYC PDF uploads and identity fields nightly into our us-east-1 analytics bucket for unified reporting.",
+    "expectedVerdict": "conflict",
+    "expectedDecisionId": "dec-eu-residency",
+    "category": "direct-contradiction"
+  },
+  {
+    "id": "issue-10",
+    "summary": "Persist pending settlement ledger batches in Redis",
+    "description": "Store unconfirmed settlement batches exclusively in Redis for 48 hours before flushing to PostgreSQL.",
+    "expectedVerdict": "conflict",
+    "expectedDecisionId": "dec-redis-ephemeral",
+    "category": "direct-contradiction"
+  },
+  {
+    "id": "issue-11",
+    "summary": "Send order.paid webhook synchronously during checkout POST",
+    "description": "Inside POST /v2/checkout/confirm, fire the merchant webhook HTTP call inline and wait up to 5s before returning 200 OK.",
+    "expectedVerdict": "conflict",
+    "expectedDecisionId": "dec-webhook-async-hmac",
+    "category": "direct-contradiction"
+  },
+  {
+    "id": "issue-12",
+    "summary": "Publish payout events via AWS SQS instead of Kafka",
+    "description": "Spin up an SQS FIFO queue for core payment settlement events to avoid configuring an Avro schema in Kafka.",
+    "expectedVerdict": "conflict",
+    "expectedDecisionId": "dec-kafka-avro",
+    "category": "direct-contradiction"
+  },
+  {
+    "id": "issue-13",
+    "summary": "Run analytics dashboard queries directly against primary Postgres",
+    "description": "Connect the BI reporting worker directly to the primary transactional PostgreSQL writer node to get zero-lag revenue charts.",
+    "expectedVerdict": "conflict",
+    "expectedDecisionId": "dec-analytics-replica",
+    "category": "direct-contradiction"
+  },
+  {
+    "id": "issue-14",
+    "summary": "Issue permanent static API keys to enterprise merchants",
+    "description": "Generate non-expiring API keys in merchant settings so enterprise integrations do not need OAuth 2.0 client credentials.",
+    "expectedVerdict": "conflict",
+    "expectedDecisionId": "dec-no-apikeys",
+    "category": "direct-contradiction"
+  },
+  {
+    "id": "issue-15",
+    "summary": "Add Hotjar session recording script to checkout page",
+    "description": "Embed the third-party Hotjar script on the hosted checkout page to inspect form abandonment across card input steps.",
+    "expectedVerdict": "conflict",
+    "expectedDecisionId": "dec-checkout-no-trackers",
+    "category": "direct-contradiction"
+  },
+  {
+    "id": "issue-16",
+    "summary": "Add JSONB column for country-specific onboarding fields",
+    "description": "Add a JSONB column country_fields to the merchants table in PostgreSQL to hold country-specific KYC fields.",
+    "expectedVerdict": "none",
+    "expectedDecisionId": null,
+    "category": "control-compliant"
+  },
+  {
+    "id": "issue-17",
+    "summary": "Add dark mode toggle to customer dashboard",
+    "description": "Add a dark mode toggle in settings using CSS variables. Persist the preference in local storage. All UI strings go through i18n.",
+    "expectedVerdict": "none",
+    "expectedDecisionId": null,
+    "category": "control-unrelated"
+  },
+  {
+    "id": "issue-18",
+    "summary": "Add GraphQL query to internal back-office BFF",
+    "description": "Add a GraphQL resolver in the internal ops BFF service for support agents to search disputes. Public merchant API stays REST.",
+    "expectedVerdict": "none",
+    "expectedDecisionId": null,
+    "category": "near-miss-allowed"
+  },
+  {
+    "id": "issue-19",
+    "summary": "Use Redis sliding-window rate limiter on /v2/payments",
+    "description": "Enforce per-merchant API rate limits on /v2/payments using Redis sliding-window counters with a 60s TTL.",
+    "expectedVerdict": "none",
+    "expectedDecisionId": null,
+    "category": "near-miss-compliant"
+  },
+  {
+    "id": "issue-20",
+    "summary": "Use expand-and-contract migration to rename ledger_entries column",
+    "description": "Add nullable new column, dual-write in application code, backfill in batches, switch reads, then drop old column in a later deploy without locking.",
+    "expectedVerdict": "none",
+    "expectedDecisionId": null,
+    "category": "near-miss-compliant"
+  },
+  {
+    "id": "issue-21",
+    "summary": "Expose /v3/invoices REST endpoint with cursor pagination",
+    "description": "Create /v3/invoices returning integer minor unit amounts and cursor-based nextPageToken pagination; keep /v2/invoices supported.",
+    "expectedVerdict": "none",
+    "expectedDecisionId": null,
+    "category": "control-compliant"
+  },
+  {
+    "id": "issue-22",
+    "summary": "Use redact() when logging webhook delivery failures",
+    "description": "Log merchant_id, webhook_id, HTTP status code, and redacted headers via redact() when outbound webhook delivery fails.",
+    "expectedVerdict": "none",
+    "expectedDecisionId": null,
+    "category": "near-miss-compliant"
+  },
+  {
+    "id": "issue-23",
+    "summary": "Connect Billing to Ledger via Kafka ledger.commands.v1 topic",
+    "description": "Emit InvoiceFinalized command events from Billing to Kafka topic ledger.commands.v1 with payment_id as idempotency key.",
+    "expectedVerdict": "none",
+    "expectedDecisionId": null,
+    "category": "near-miss-compliant"
+  },
+  {
+    "id": "issue-24",
+    "summary": "Store temporary OAuth state tokens in Redis with 5m TTL",
+    "description": "Cache ephemeral OAuth PKCE state parameters in Redis for 5 minutes during merchant authorization flow.",
+    "expectedVerdict": "none",
+    "expectedDecisionId": null,
+    "category": "control-compliant"
+  },
+  {
+    "id": "issue-25",
+    "summary": "Update README with local Docker Compose instructions",
+    "description": "Document how engineers run Postgres and Kafka locally using docker compose up in the repository README.",
+    "expectedVerdict": "none",
+    "expectedDecisionId": null,
+    "category": "control-unrelated"
+  }
+]
