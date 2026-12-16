@@ -40,6 +40,20 @@ export const SupersessionResult = z.object({
   superseded: z.array(z.unknown()).max(40),
 });
 
+export const BriefDecisionRef = z.object({
+  decision_id: z.string(),
+  relevance: z.string().min(5).max(600),
+});
+export type BriefDecisionRef = z.infer<typeof BriefDecisionRef>;
+
+export const BriefResult = z.object({
+  summary: z.string().min(10).max(1500),
+  relevant_decisions: z.array(BriefDecisionRef).max(10).optional().default([]),
+  open_questions: z.array(z.string().max(400)).max(8).optional().default([]),
+  recommended_actions: z.array(z.string().max(400)).max(8).optional().default([]),
+});
+export type BriefResult = z.infer<typeof BriefResult>;
+
 /**
  * Parse an array item-by-item so one malformed entry doesn't throw away
  * every valid one. Invalid items are counted for observability.

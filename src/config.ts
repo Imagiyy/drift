@@ -25,5 +25,6 @@ export const CONFIG = {
     migrations: 'drift-migrations',
     index: 'drift-index',
     check: 'drift-check',
+    brief: 'drift-brief',
   },
 } as const;

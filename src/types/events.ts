@@ -10,11 +10,28 @@ export interface IssueEvent {
   eventType: string;
   issue?: {
     key?: string;
+    fields?: {
+      assignee?: {
+        accountId?: string;
+        accountType?: string;
+        displayName?: string;
+      } | null;
+      status?: {
+        name?: string;
+        statusCategory?: {
+          key?: string;
+        };
+      };
+    };
   };
   changelog?: {
     items?: Array<{
       field?: string;
       fieldId?: string;
+      from?: string;
+      fromString?: string;
+      to?: string;
+      toString?: unknown;
     }>;
   };
 }
