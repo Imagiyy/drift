@@ -54,6 +54,42 @@ const MIGRATIONS: Array<[string, string]> = [
       INDEX idx_findings_decision (decision_id)
     )`,
   ],
+  [
+    'v004_settings',
+    `CREATE TABLE IF NOT EXISTS settings (
+      id VARCHAR(32) PRIMARY KEY,
+      watched_spaces TEXT NOT NULL,
+      min_finding_confidence DOUBLE NOT NULL DEFAULT 0.7,
+      min_decision_confidence DOUBLE NOT NULL DEFAULT 0.5,
+      comment_mode VARCHAR(32) NOT NULL DEFAULT 'comment',
+      extract_model VARCHAR(64) NOT NULL DEFAULT 'claude-haiku-5-5',
+      check_model VARCHAR(64) NOT NULL DEFAULT 'claude-sonnet-5-5',
+      updated_at DATETIME NOT NULL
+    )`,
+  ],
+  [
+    'v005_audit',
+    `CREATE TABLE IF NOT EXISTS audit (
+      id VARCHAR(64) PRIMARY KEY,
+      actor_account_id VARCHAR(128) NOT NULL,
+      action VARCHAR(64) NOT NULL,
+      target_type VARCHAR(32) NOT NULL,
+      target_id VARCHAR(255) NOT NULL,
+      details TEXT NOT NULL,
+      created_at DATETIME NOT NULL,
+      INDEX idx_audit_target (target_type, target_id),
+      INDEX idx_audit_created (created_at)
+    )`,
+  ],
+  [
+    'v007_decisions_lifecycle',
+    `ALTER TABLE decisions
+      ADD COLUMN status VARCHAR(32) NOT NULL DEFAULT 'active',
+      ADD COLUMN stale_reason TEXT NULL,
+      ADD COLUMN stale_since DATETIME NULL,
+      ADD COLUMN source_kind VARCHAR(32) NOT NULL DEFAULT 'confluence',
+      ADD COLUMN superseded_by VARCHAR(64) NULL`,
+  ],
 ];
 
 let ready: Promise<void> | undefined;

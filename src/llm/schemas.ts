@@ -29,6 +29,17 @@ export const CheckResult = z.object({
   findings: z.array(z.unknown()).max(40),
 });
 
+export const SupersessionMatch = z.object({
+  old_decision_id: z.string(),
+  new_decision_index: z.coerce.number().int().min(0),
+  reason: z.string().max(500).optional().default(''),
+});
+export type SupersessionMatch = z.infer<typeof SupersessionMatch>;
+
+export const SupersessionResult = z.object({
+  superseded: z.array(z.unknown()).max(40),
+});
+
 /**
  * Parse an array item-by-item so one malformed entry doesn't throw away
  * every valid one. Invalid items are counted for observability.

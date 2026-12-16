@@ -27,6 +27,11 @@ export interface DecisionRow {
   tags: string;
   source_quote: string;
   confidence: number;
+  status?: DecisionStatus;
+  stale_reason?: string | null;
+  stale_since?: string | null;
+  source_kind?: DecisionSourceKind;
+  superseded_by?: string | null;
 }
 
 export interface DecisionWithSource extends DecisionRow {
@@ -42,6 +47,11 @@ export interface NewDecision {
   tags: string[];
   source_quote: string;
   confidence: number;
+  status?: DecisionStatus;
+  stale_reason?: string | null;
+  stale_since?: string | null;
+  source_kind?: DecisionSourceKind;
+  superseded_by?: string | null;
 }
 
 export interface Decision {
@@ -52,6 +62,9 @@ export interface Decision {
   quote: string;
   source: DecisionSource;
   ownerAccountId?: string;
+  status?: DecisionStatus;
+  sourceKind?: DecisionSourceKind;
+  supersededBy?: string;
 }
 
 export interface PromptDecision {
