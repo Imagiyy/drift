@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { addComment, getIssue, issueText } from '../atlassian/jira';
 import { CONFIG } from '../config';
 import * as repo from '../db/repo';
@@ -25,27 +26,16 @@ export async function checkIssue(
   const { findings, considered } = await checkChange('jira-issue', text);
   if (findings.length === 0) return { status: 'clean', considered };
 
-  const already = await repo.reportedDecisionIds('jira', issue.key);
-  const fresh = findings.filter((f) => !already.has(f.decision.id));
-  const withIds: Array<EnrichedFinding & { findingId: string }> = [];
-
   if (!post) {
     return { status: 'flagged', posted: 0, findings: findings.map((f) => ({ ...f, findingId: '' })) };
   }
 
-  for (const f of fresh) {
-    const findingId = await repo.insertFinding({
-      target_type: 'jira',
-      target_id: issue.key,
-      decision_id: f.decision.id,
-      decision_statement: f.decision.statement,
-      verdict: f.verdict,
-      explanation: f.explanation,
-      suggestion: f.suggestion,
-      confidence: f.confidence,
-    });
-    withIds.push({ ...f, findingId });
-  }
+  const already = await repo.reportedDecisionIds('jira', issue.key);
+  const fresh = findings.filter((f) => !already.has(f.decision.id));
+  const withIds: Array<EnrichedFinding & { findingId: string }> = fresh.map((f) => ({
+    ...f,
+    findingId: randomUUID(),
+  }));
 
   if (withIds.length > 0) {
     const settings = await getSettings();
@@ -67,6 +57,20 @@ export async function checkIssue(
         ),
       );
     }
+  }
+
+  for (const f of withIds) {
+    await repo.insertFinding({
+      id: f.findingId,
+      target_type: 'jira',
+      target_id: issue.key,
+      decision_id: f.decision.id,
+      decision_statement: f.decision.statement,
+      verdict: f.verdict,
+      explanation: f.explanation,
+      suggestion: f.suggestion,
+      confidence: f.confidence,
+    });
   }
   log.info('check.issue', { issueKey, findings: findings.length, posted: withIds.length });
   return { status: 'flagged', posted: withIds.length, findings: withIds };

@@ -37,10 +37,7 @@ export function buildFindingsComment(findings: CommentFinding[]): object {
       ),
       para(text(f.explanation)),
       ...(f.suggestion ? [para(strong('Suggestion: '), text(f.suggestion))] : []),
-      {
-        type: 'blockquote',
-        content: [para(text(`"${f.sourceQuote}"  — `), link(f.pageTitle, f.pageUrl))],
-      },
+      para(text(`"${f.sourceQuote}" — `, [{ type: 'em' }]), link(f.pageTitle, f.pageUrl)),
       para(text(`Finding ${f.findingId}`, [{ type: 'code' }])),
     ],
   }));

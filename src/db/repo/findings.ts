@@ -41,10 +41,10 @@ export async function dismissalCounts(): Promise<Map<string, number>> {
 }
 
 export async function insertFinding(
-  f: Omit<FindingRow, 'id' | 'status' | 'resolved_by' | 'created_at'>,
+  f: Omit<FindingRow, 'id' | 'status' | 'resolved_by' | 'created_at'> & { id?: string },
 ): Promise<string> {
   await ensureSchema();
-  const id = randomUUID();
+  const id = f.id ?? randomUUID();
   await sql
     .prepare(
       `INSERT INTO findings (id, target_type, target_id, decision_id, decision_statement, verdict, explanation, suggestion, confidence, status, resolved_by, created_at)
