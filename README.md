@@ -1,14 +1,36 @@
 # Drift
 
-**Drift catches work that contradicts your team's documented decisions before it ships.**
+**Drift catches work that contradicts your team's documented decisions before it ships, in Jira, Bitbucket, Rovo and your AI coding agent.**
 
-Teams write down decisions in Confluence ("Billing must never call Ledger directly", "access tokens expire after 15 minutes", "no GraphQL on the public API"). Months later a Jira ticket or a coding agent proposes the opposite and nobody notices until an incident. Drift reads the decisions, keeps them as structured records with citations, and checks new work against them:
+Teams write down decisions in Confluence ("Billing must never call Ledger directly", "access tokens expire after 15 minutes", "no GraphQL on the public API"). Months later a Jira ticket, a pull request or an AI coding agent does the opposite, and nobody notices until an incident. Drift reads the decisions, keeps them as structured records with verbatim citations, and checks new work against them wherever it happens:
 
-- **In Jira:** when an issue is created or its description changes, Drift comments with any conflicts. Each one quotes the exact decision and links to its source page.
-- **In Rovo:** the Drift agent answers "why do we do it this way?" and "does this plan conflict with anything?".
-- **In your coding agent:** Claude Code, Cursor or any MCP client can call `check-change` with a diff *before* committing, and `find-decisions` before designing.
+- **In Jira:** new or edited issues get a comment and an issue panel listing conflicts. Each one quotes the decision and links its source page. Assign an issue to the Drift agent to get a full context brief.
+- **In Bitbucket:** pull requests whose diff contradicts a decision get a review comment and a merge-check status.
+- **In your coding agent:** Claude Code, Cursor or any MCP client calls `check-change` with a diff *before* committing, and `find-decisions` / `get-context` before designing.
+- **In Rovo:** the Drift agent answers "why do we do it this way?" by tracing PR → issue → design page → decision.
+- **In Confluence:** when merged code or finished work contradicts a decision, the decision is flagged *possibly stale* and a Jira task goes to the page owner, found through Teamwork Graph. A byline on each page shows its decisions and their health.
 
 Drift is built on Atlassian Forge and uses Atlassian-hosted LLMs, so no data leaves Atlassian.
+
+## Features and status
+
+| Feature | Status |
+|---|---|
+| Decision extraction from Confluence (grounded, verbatim-quote verified) | ✅ built |
+| Jira issue checks with cited comments | ✅ built |
+| Rovo agent "Drift" + 6 actions | ✅ built |
+| MCP tools for coding agents (`rovo:mcp`) | ✅ built |
+| Dismiss / resolve findings, with dismissed decisions down-weighted | ✅ built (via Rovo) · 🔜 issue panel buttons |
+| Evaluation harness (precision/recall on a golden set) | 🔜 Phase 2 |
+| Jira issue panel, re-check, comment modes | 🔜 Phase 3 |
+| Assignable agent: context brief on assignment | 🔜 Phase 3 |
+| Bitbucket PR checks, PR comments, merge check | 🔜 Phase 4 |
+| Teamwork Graph ownership and the why-chain | 🔜 Phase 5 |
+| Stale-doc detection + owner tasks + Confluence byline | 🔜 Phase 5 |
+| Decision registry dashboard, settings, onboarding | 🔜 Phase 6 |
+| Security/cost review, Marketplace listing | 🔜 Phases 7–8 |
+
+The full plan is in [`docs/PLAN.md`](docs/PLAN.md).
 
 ## Architecture
 
@@ -62,8 +84,8 @@ scripts/seed.mjs        Seeds a dev site with the "Lumen Pay" demo data
 
 ## Setup
 
-1. **Dev site:** create a free Atlassian Cloud developer site at <https://go.atlassian.com/cloud-dev> with Jira and Confluence. Make sure Rovo is enabled (Admin → Apps/AI settings).
-2. **API token:** create one at <https://id.atlassian.com/manage-profile/security/api-tokens>.
+1. **Dev site:** create a free Atlassian Cloud developer site at <https://go.atlassian.com/cloud-dev> with Jira and Confluence. Make sure Rovo is enabled (Admin → Apps/AI settings). For PR checks, also create a free Bitbucket Cloud workspace and connect it to the Jira site.
+2. **API token:** create one at <https://id.atlassian.com/manage-profile/security/api-tokens> using the **same Atlassian account** you use for `forge login` and the dev site.
 3. **Forge CLI:**
    ```bash
    npm install -g @forge/cli

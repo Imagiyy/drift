@@ -47,14 +47,16 @@ modules:
   rovo:agent:
     - key: drift-agent
       name: Drift
-      description: Knows your team's documented decisions and flags work that contradicts them.
+      description: Knows your team's documented decisions and flags work that
+        contradicts them.
       prompt: resource:agent-prompts;agent.md
       conversationStarters:
         - Why do we do it this way? Find the decision behind it
         - Check this Jira issue against our documented decisions
         - Does this plan conflict with anything we've decided?
         - Index the ENG Confluence space
-      followUpPrompt: Suggest up to 3 short follow-ups, such as checking a related issue or opening the source decision page.
+      followUpPrompt: Suggest up to 3 short follow-ups, such as checking a related
+        issue or opening the source decision page.
       actions:
         - find-decisions
         - check-change
@@ -69,9 +71,10 @@ modules:
       function: find-decisions-fn
       actionVerb: GET
       description: >
-        Search the team's recorded engineering decisions (extracted from Confluence) relevant to a topic,
-        component, technology, or question like "why do we use X". Returns each decision with its
-        verbatim source quote and a link to the Confluence page it came from.
+        Search the team's recorded engineering decisions (extracted from
+        Confluence) relevant to a topic, component, technology, or question like
+        "why do we use X". Returns each decision with its verbatim source quote
+        and a link to the Confluence page it came from.
       inputs:
         query:
           title: Query
@@ -83,8 +86,9 @@ modules:
       function: check-change-fn
       actionVerb: GET
       description: >
-        Check a proposed change (a code diff, implementation plan, or design description) against the team's
-        recorded decisions BEFORE it is made. Returns conflicts and risks, each citing the decision and source page.
+        Check a proposed change (a code diff, implementation plan, or design
+        description) against the team's recorded decisions BEFORE it is made.
+        Returns conflicts and risks, each citing the decision and source page.
         Coding agents should call this before committing code.
       inputs:
         change:
@@ -102,8 +106,9 @@ modules:
       function: check-issue-fn
       actionVerb: GET
       description: >
-        Check a Jira issue's summary and description against the team's recorded decisions, and list findings Drift
-        has already reported on it. Use when the user asks whether a ticket conflicts with how the team works.
+        Check a Jira issue's summary and description against the team's recorded
+        decisions, and list findings Drift has already reported on it. Use when
+        the user asks whether a ticket conflicts with how the team works.
       inputs:
         issueKey:
           title: Issue key
@@ -114,7 +119,8 @@ modules:
       name: Index Confluence space
       function: index-space-fn
       actionVerb: TRIGGER
-      description: Index (or re-index) every page in a Confluence space so its decisions become searchable and enforceable.
+      description: Index (or re-index) every page in a Confluence space so its
+        decisions become searchable and enforceable.
       inputs:
         spaceKey:
           title: Space key
@@ -125,7 +131,8 @@ modules:
       name: Dismiss or resolve a finding
       function: dismiss-finding-fn
       actionVerb: UPDATE
-      description: Mark a Drift finding as a false alarm (dismissed) or fixed (resolved), by its finding id.
+      description: Mark a Drift finding as a false alarm (dismissed) or fixed
+        (resolved), by its finding id.
       inputs:
         findingId:
           title: Finding id
@@ -141,7 +148,8 @@ modules:
       name: Drift status
       function: drift-status-fn
       actionVerb: GET
-      description: Show how many pages and decisions Drift has indexed and how many findings are open.
+      description: Show how many pages and decisions Drift has indexed and how many
+        findings are open.
       inputs:
         detail:
           title: Detail
@@ -203,5 +211,4 @@ permissions:
 app:
   runtime:
     name: nodejs22.x
-  # Replaced by `forge register` (see README).
-  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000
+  id: ari:cloud:ecosystem::app/c2d3b99a-a815-4d31-b034-e3b7072953ad

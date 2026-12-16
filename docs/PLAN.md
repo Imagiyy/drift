@@ -1,30 +1,278 @@
-# 7-day plan (Codegeist 2026)
+# Drift: implementation plan (Codegeist 2026)
 
-Rule: the demo story must work end to end by **day 4**. Days 5–7 are for polish and submission, not new features.
+> **One-liner:** Drift turns the decisions buried in Confluence into enforceable, cited records, and checks Jira issues, Bitbucket pull requests and AI coding agents against them before contradictions ship.
 
-| Day | Goal | Done when |
+This plan covers the **full scope** and is meant to be executed with AI coding agents (Claude Code / Gemini) working in parallel lanes. It is organised into phases. Each phase has goals, tasks, deliverables and acceptance criteria. Phases 0–1 come first and gate everything else; phases 2–6 run in parallel lanes; phases 7–8 close it out.
+
+---
+
+## 1. Product scope (full)
+
+### 1.1 Capabilities
+
+| # | Capability | Surfaces | Bonus track it serves |
+|---|---|---|---|
+| C1 | **Decision extraction**: Confluence pages → structured, verbatim-cited decision records | Confluence trigger, admin "index space" | core |
+| C2 | **Jira issue checks**: comment on new/edited issues that contradict decisions | Jira trigger, Jira comment, Jira issue panel | core |
+| C3 | **Bitbucket PR checks**: comment on PRs whose diff contradicts decisions | Bitbucket trigger, PR comment, (PR merge check) | core |
+| C4 | **Coding-agent guardrail**: `check-change` / `find-decisions` tools for Claude Code, Cursor and any MCP client | `rovo:mcp` | **MCP server** |
+| C5 | **Rovo agent "Drift"**: "why is it like this?", "does this plan conflict?", triage | Rovo chat, Rovo Studio | **Rovo agent** |
+| C6 | **Assignable agent**: assign a Jira work item to Drift and it posts a context brief (relevant decisions, conflicts, owners, linked pages/PRs) | Jira assignee = Drift agent | **Rovo/Assignable agent** |
+| C7 | **Ownership and relationships**: who owns a decision, which team, which issues/PRs/pages relate | findings, briefs, stale-doc tasks | **Teamwork Graph API** |
+| C8 | **Stale-doc detection**: when merged code or completed work contradicts a decision, flag the decision as possibly stale and open a Jira task for the page owner | Bitbucket merge, Jira transition, Confluence byline | core + TWG |
+| C9 | **"Why" chain**: for a file/PR/issue, trace PR → issue → design page → decision | Rovo agent, MCP | core + TWG |
+| C10 | **Trust loop**: dismiss/resolve findings in the UI; dismissed decisions are down-weighted; per-space settings and thresholds | Jira issue panel, admin page | core |
+| C11 | **Decision registry dashboard**: all decisions, sources, owners, findings over time, stale count | Confluence global page / admin page | core |
+| C12 | **Marketplace-ready**: Runs on Atlassian, privacy/security docs, listing | Atlassian Marketplace | **Marketplace** |
+
+### 1.2 Non-goals (avoid scope creep)
+- Not a general Q&A bot over all docs; Drift only answers about *decisions*.
+- No custom embeddings/vector DB in v1 (BM25 + LLM judgement is enough for decision-log sizes).
+- No support for Server/Data Center.
+
+### 1.3 Already built (commit `901f17b`)
+C1, C2 (comment path), C4, C5, plus part of C10 (dismiss via Rovo action). 24 unit tests, CI, seed data. See `README.md`.
+
+---
+
+## 2. Architecture
+
+```
+                    ┌──────────────────────── Forge app "Drift" ────────────────────────┐
+ Confluence ─events─▶ page-trigger ──▶ [drift-index] ──▶ indexer ──▶ Forge LLM (Haiku)   │
+                    │                                       │                             │
+ Jira ──────events─▶ issue-trigger ─▶ [drift-check] ──▶ checker ──▶ Forge LLM (Sonnet)   │
+                    │                                       │                             │
+ Bitbucket ─events─▶ pr-trigger ────▶ [drift-pr]   ──▶ pr-checker ─┘                      │
+                    │                                       ▼                             │
+                    │                    Forge SQL: pages · decisions · findings ·        │
+                    │                               settings · links · audit              │
+                    │                                       ▲                             │
+                    │  Teamwork Graph API ◀── ownership / relationship resolver           │
+                    │                                       │                             │
+ Rovo chat ─────────▶ rovo:agent "Drift" ──▶ actions ───────┤                             │
+ Jira assignee ─────▶ assignable agent   ──▶ actions ───────┤                             │
+ Claude Code/Cursor ▶ rovo:mcp           ──▶ actions ───────┘                             │
+ Jira issue panel / Confluence byline / admin dashboard (UI Kit) ──▶ resolvers ──▶ SQL     │
+                    └──────────────────────────────────────────────────────────────────────┘
+```
+
+### 2.1 The cross-product data problem (decide in Phase 1)
+Forge storage (including Forge SQL) is scoped to an **installation**. Confluence and Jira on one site may or may not share it, and a **Bitbucket workspace is a separate installation** from the Jira/Confluence site. C3 and C8 need Bitbucket to see decisions that were extracted from Confluence. The candidate designs, in order of preference:
+
+| Option | How | Pros | Cons |
+|---|---|---|---|
+| A. Shared install context | If Forge shares SQL between product installs in a "multi-product/cross-context" app | Simplest | May not be supported for Bitbucket |
+| B. Decision snapshot via Jira dev-info link | PR mentions a Jira key → the site install fetches the PR diff through Bitbucket's API with an app/system token | Keeps one DB | Needs a Bitbucket credential on the site side (egress, so loses "Runs on Atlassian") |
+| C. Bitbucket install queries the site install through an authenticated web trigger | Bitbucket function calls the site install's web trigger with an HMAC-signed request | Clean separation; one source of truth | Requires external fetch permission to the web trigger URL; check that it still qualifies as Runs on Atlassian |
+| D. Repo-local decisions plus a synced copy | Bitbucket install indexes `docs/decisions/*.md` (ADRs in the repo) and also receives a periodic decision export from the site install | Works offline from the site; ADRs-in-repo is a real practice | Two indexes |
+
+**Default plan: C, with D as the fallback.** Spike S2 decides this.
+
+### 2.2 Data model (target)
+| Table | Purpose | New columns vs today |
 |---|---|---|
-| 1 | Dev site, `forge login/register/deploy/install` in Confluence + Jira. **Run the platform checks below.** | `forge logs` shows migrations applied; one page indexed |
-| 2 | Indexing end to end: seed pages, index ENG space, tune the extraction prompt | 6 seed pages give about 15–20 clean decisions and the meeting-notes page gives 0 |
-| 3 | Jira checking end to end: seed issues, tune the check prompt and thresholds | All 6 "conflict" issues get a comment; both control issues get nothing |
-| 4 | Rovo agent + MCP from Claude Code | Agent answers "why do we use Postgres?"; Claude Code calls `check-change` on a diff that adds a Mongo client |
-| 5 | Bonus: Teamwork Graph (page owner / team on findings), a small Jira issue panel showing findings (UI Kit), README screenshots | Owner shown on findings |
-| 6 | Demo video (≤3 min), Marketplace listing draft, architecture diagram image | Video uploaded |
-| 7 | Buffer, bug fixes, submission form | Submitted with half a day to spare |
+| `pages` | indexed source pages | `team_id`, `owner_team_name` |
+| `decisions` | decision records | `status` (`active`/`possibly_stale`/`superseded`), `stale_reason`, `stale_since`, `source_kind` (`confluence`/`repo`) |
+| `findings` | conflicts/risks found | `target_type` adds `bitbucket-pr`, `context` (JSON: repo, PR id, file paths) |
+| `settings` | per-installation config | new: watched spaces, thresholds, comment mode (comment/panel-only), models |
+| `links` | relationship cache (issue↔page↔PR↔team) | new; filled from Teamwork Graph and PR/issue references |
+| `audit` | who dismissed/resolved/changed what | new |
 
-## Day-1 platform checks (they decide the architecture, so do them first)
+### 2.3 Contracts that parallel agents must not break
+- `src/db/repo.ts` row types and function signatures (change through migrations only, append-only)
+- `src/services/checker.ts`: `checkChange(kind, text)` → `CheckOutcome`
+- Action input/output JSON shapes (the MCP clients depend on them)
+- `src/config.ts` keys
 
-1. **Is Forge SQL shared across the Confluence and Jira installations on the same site?** If not, install the app only in Confluence, and handle Jira through Rovo actions and a Jira automation rule calling the agent, or install in Jira and index Confluence through cross-product REST calls.
-2. **Can a Confluence-installed app call `requestJira` (and the reverse)?** It needs the app installed in both products.
-3. **Is Rovo enabled on the dev site?** Without it there's no agent or MCP. Check Admin → Rovo.
-4. **Does the `_links.base` field come back on v2 `GET /pages/{id}`?** If not, build page URLs from the site URL instead.
-5. **What does the rovo action `context` look like?** Log `context` in `dismissFinding` to confirm where `accountId` lives.
+Any change to these goes in its own small PR, merged first, before the dependent work.
 
-## Demo script (3 minutes)
+---
 
-1. (0:00) The problem: one sentence, plus a screenshot of an incident caused by a forgotten decision.
-2. (0:20) Confluence: show ADR-004, then ask the Drift agent "why can't billing call ledger directly?" It answers with the citation.
-3. (0:50) Jira: create "Billing: call Ledger REST API directly". About 30 s later Drift's comment appears with the quote and link.
-4. (1:30) Claude Code: ask it to "add MongoDB for onboarding docs". It calls Drift over MCP, gets the ADR-001 conflict, and proposes a JSONB column instead.
-5. (2:15) Trust: dismiss a false alarm, show the grounded-quote check, and point out that it runs on Atlassian-hosted LLMs with no egress.
-6. (2:40) Architecture slide and close.
+## 3. Phases
+
+### Phase 0: Accounts and environment (half a day, **you**, not agents)
+
+| # | Task | Done? |
+|---|---|---|
+| 0.1 | Register on the Codegeist 2026 Devpost page; read the rules, judging criteria, deadline (note the time zone) and what the submission form requires (video length, repo access, test site/credentials for judges) | ☐ |
+| 0.2 | Developer site at <https://go.atlassian.com/cloud-dev> with **Jira, Confluence, Jira Service Management** (optional) | ☐ |
+| 0.3 | **Rovo enabled** on the site (Admin → Rovo/AI settings). Confirm you can open Rovo chat and Rovo Studio | ☐ |
+| 0.4 | **Bitbucket Cloud workspace** (free) with one demo repo `lumen-payments`; link it to the Jira site (Jira → Apps → Bitbucket) so PRs show on issues | ☐ |
+| 0.5 | API token for the **same Atlassian account** as `forge login`; save it in a password manager, never in the repo | ☐ |
+| 0.6 | Node ≥ 22.23.4 ✅, Forge CLI 16.x ✅, `forge login` ✅, `forge register` ✅ | ✅ |
+| 0.7 | `npm install` → `npm run deploy` (typecheck + tests + `forge deploy`) | ☐ |
+| 0.8 | `forge install --product confluence --site <site>` and `forge install --product jira --site <site>` (the commands prompt; run them in your own terminal) | ☐ |
+| 0.9 | `forge install list` shows both installs; `forge logs -e development` shows `db.migrated` | ☐ |
+| 0.10 | Create Jira project **PAY** (Scrum template) and run `node scripts/seed.mjs pages` | ☐ |
+| 0.11 | Commit the registered `manifest.yml` and push | ☐ |
+| 0.12 | Marketplace **partner/vendor profile** at developer.atlassian.com/console (needed for listing; approval can take days, so start now) | ☐ |
+| 0.13 | Claude Code set up in the repo (`cd ~/Downloads/DevPost/drift && claude`); optionally connect the Forge docs MCP server so agents use current Forge docs | ☐ |
+
+**Exit criteria:** the app is installed in Jira and Confluence, migrations have run, and the seed pages exist.
+
+---
+
+### Phase 1: Platform spikes (day 1, **must finish before phases 3–5 commit to a design**)
+
+Each spike is time-boxed to about 1–2 hours, produces a note in `docs/spikes/SX.md`, and ends in a go/no-go.
+
+| Spike | Question | How to test | Fallback if no |
+|---|---|---|---|
+| S1 | Do the Confluence and Jira installs on one site share Forge SQL? | Index a page through the Confluence trigger, then call `drift-status` from a Jira-context action | Run everything from one product install and use cross-product REST calls |
+| S2 | Can the Bitbucket install reach the decision index? (options A/C/D in §2.1) | Install in the workspace; try the shared SQL read, then the web-trigger call | Option D (repo ADRs + synced export) |
+| S3 | Bitbucket PR events + diff fetch + PR comment as app | `avi:bitbucket:created:pullrequest` → `GET .../pullrequests/{id}/diff` → `POST .../comments` | Comment with a Bitbucket Code Insights report instead |
+| S4 | **Assignable agent**: what manifest/config lets a Rovo agent be assigned a Jira work item, and what event/payload does it get? | Check current docs + Rovo Studio; assign a test issue | Jira automation rule: "on assign to Drift user → invoke agent" |
+| S5 | **Teamwork Graph API** from Forge: which queries are available (page owner → team, issue ↔ page ↔ PR links), and what scopes? | Query one page's owner/team and one issue's related entities | Use REST: Confluence owner, Jira dev-info, Teams API |
+| S6 | `rovo:mcp` external access works from Claude Code (admin toggle, OAuth, tool call) | `claude mcp add --transport http drift https://mcp.atlassian.com/forge/<uuid>`, call `drift-status` | Demo the MCP tools inside Rovo Studio's custom agent |
+| S7 | Rovo action `context` shape (where `accountId` and the product context live) | Log it from one action | Already handled defensively |
+| S8 | Forge LLM budget: measure the tokens and cost of indexing 6 pages and checking 8 issues | Read the `llm.call` usage logs | Switch the check model to Haiku; cut the candidate count |
+| S9 | Runs on Atlassian eligibility of the final architecture (no egress) | `forge eligibility` / developer console | Accept the loss if C is required; document why |
+
+**Exit criteria:** every spike has a decision recorded, and §2.1 has its final option chosen.
+
+---
+
+### Phase 2: Core engine hardening (lane A, days 1–2)
+
+| # | Task | Acceptance |
+|---|---|---|
+| 2.1 | **Evaluation harness** `scripts/eval.ts`: runs extraction and checking on the seed data through `forge tunnel` and reports precision/recall vs the `expect` labels in `seed-data.mjs` | Prints a table; target precision ≥ 0.9, recall ≥ 0.8 on the seed set |
+| 2.2 | Expand the golden set: 15 pages (ADRs, runbooks, API guides, noise pages) and 25 issues, about 40% of them controls | Covers each decision type plus 5 tricky near-misses |
+| 2.3 | Prompt tuning: extraction (handles "superseded", "proposed" and tables) and checking (near-misses, partial compliance) | Eval targets met |
+| 2.4 | Chunking for long pages (> `maxPageChars`): split by heading, extract per chunk, merge and deduplicate | A 100k-char page indexes without truncation |
+| 2.5 | Supersession: a newer decision on the same topic marks the old one `superseded` | Unit test plus seed example |
+| 2.6 | Settings table + `getSettings()` with defaults (watched spaces, thresholds, comment mode) | Migration v004; unit tests |
+| 2.7 | Audit table and writes on dismiss/resolve/settings change | Migration v005 |
+| 2.8 | Retry/idempotency review: duplicate queue deliveries never double-comment | Test with the same event pushed twice |
+
+---
+
+### Phase 3: Jira experience and assignable agent (lane B, days 2–4)
+
+| # | Task | Acceptance |
+|---|---|---|
+| 3.1 | **Jira issue panel** (UI Kit, `jira:issuePanel` or `jira:issueContext`): list findings with the decision, quote, link, confidence, and **Dismiss / Resolve** buttons | Dismiss works without Rovo; the audit row is written |
+| 3.2 | "Re-check now" button on the panel | Enqueues a check; panel updates |
+| 3.3 | Comment mode setting: `comment` (default) / `panel-only` for noise-sensitive teams | Respected by the consumer |
+| 3.4 | **Assignable agent** (from S4): when an issue is assigned to Drift, post a **context brief**: relevant decisions, conflicts, linked pages/PRs, owners (TWG), open questions | Brief appears within 60 s of assignment; correct on 3 seed issues |
+| 3.5 | Transition hook: when an issue with an open *conflict* finding moves to Done, ask in a comment whether the decision should be updated (feeds C8) | Comment appears only once |
+| 3.6 | Rovo agent prompt v2: covers the brief, why-chain and dismissal flows; conversation starters updated | Manual script of 10 questions passes |
+
+---
+
+### Phase 4: Code: Bitbucket PRs and coding agents (lane C, days 2–4)
+
+| # | Task | Acceptance |
+|---|---|---|
+| 4.1 | Bitbucket install + `avi:bitbucket:created/updated:pullrequest` triggers → `drift-pr` queue | Event logged for the demo repo |
+| 4.2 | Diff fetch and **diff reducer**: drop lockfiles and generated/binary files, keep hunks with context, cap the size and summarise the rest | Unit tests on sample diffs |
+| 4.3 | PR check through the chosen §2.1 option; PR comment with findings (Markdown), deduplicated per PR + decision | A seeded "add MongoDB client" PR gets the ADR-001 conflict |
+| 4.4 | Optional **merge check / Code Insights report** (`bitbucket:mergeCheck` or reports API) showing the Drift status on the PR | Shows pass/fail on the PR |
+| 4.5 | Jira key in the PR title/branch → link the finding to the issue (for the why-chain and the Jira panel) | Finding visible on both |
+| 4.6 | MCP polish: tool descriptions tuned for coding agents; a `get-context` tool returning the decisions plus the why-chain for a path/topic | Claude Code calls it unprompted when asked to add a DB |
+| 4.7 | `docs/CODING_AGENTS.md`: copy-paste `CLAUDE.md` / Cursor rules snippet: "before committing, call drift check-change with the diff" | Verified with Claude Code |
+| 4.8 | Seed repo script: creates `lumen-payments` with 3 branches/PRs (2 conflicting, 1 clean) | `node scripts/seed.mjs bitbucket` |
+
+---
+
+### Phase 5: Context graph and stale docs (lane D, days 3–5)
+
+| # | Task | Acceptance |
+|---|---|---|
+| 5.1 | Teamwork Graph resolver (from S5): page → owner → team; issue ↔ page ↔ PR relationships; cached in `links` with a TTL | Findings show owner + team |
+| 5.2 | Why-chain service: given an issue/PR/file path, walk the links to the design pages and their decisions | The agent answers "why does billing publish events instead of calling ledger?" with the chain |
+| 5.3 | **Stale-doc detection**: on PR merged (`fulfilled`) or issue Done with an acknowledged conflict, mark the decision `possibly_stale` with a reason | Decision status changes; visible in the dashboard |
+| 5.4 | Stale task creation: Jira task assigned to the page owner (TWG/REST), linking the page and the PR/issue; deduplicated | One task per stale decision |
+| 5.5 | **Confluence byline** (`confluence:contentBylineItem`): "Drift: 4 decisions · 1 possibly stale" with a popup listing them | Shows on seeded pages |
+| 5.6 | Re-indexing a page clears `possibly_stale` if the page now reflects reality | Unit test |
+
+---
+
+### Phase 6: Product surface and onboarding (lane E, days 4–5)
+
+| # | Task | Acceptance |
+|---|---|---|
+| 6.1 | **Decision registry dashboard** (`confluence:globalPage` or `jira:adminPage`, UI Kit): searchable table of decisions with source, owner, status, findings count; KPI tiles (decisions, open conflicts, stale, dismissal rate) | Loads in < 2 s on the seed data |
+| 6.2 | Settings page: watched spaces, thresholds, comment mode, model choice | Persisted; respected |
+| 6.3 | First-run onboarding: empty state → "Pick spaces to index" → progress → done | A fresh install reaches first value in < 3 min |
+| 6.4 | App icon, agent icon, consistent naming/copy | Done |
+
+---
+
+### Phase 7: Quality, security, cost (lane F, continuous; final pass on day 6)
+
+| # | Task | Acceptance |
+|---|---|---|
+| 7.1 | Unit tests for every pure module; integration tests for services with mocked Forge APIs | Coverage ≥ 80% on `src/lib`, `src/services` |
+| 7.2 | ESLint + Prettier + `forge lint` in a pre-commit hook; CI green on every PR | Enforced |
+| 7.3 | **Security review** (Claude Code `forge-security-review` skill): authz on actions (user permissions vs `asApp`: e.g. `check-issue` must not leak issues the user can't see; use `asUser` where appropriate), prompt-injection paths, web-trigger HMAC, minimal scopes | Report in `docs/SECURITY.md`; findings fixed |
+| 7.4 | **Cost review** (`forge-cost-optimizer` skill): invocation counts, LLM tokens per page/issue, debounce, caching | `docs/COST.md` with measured numbers |
+| 7.5 | Observability: structured logs on every path, error-rate check in `forge logs`, a `drift-status` health section | Done |
+| 7.6 | Load sanity: index 200 pages and 100 issues through the queue without 429 failures (backoff works) | Logged run |
+| 7.7 | `forge-app-review` skill pre-release pass | Clean |
+
+---
+
+### Phase 8: Marketplace, demo, submission (days 5–7)
+
+| # | Task | Acceptance |
+|---|---|---|
+| 8.1 | `forge deploy -e production`; install production on the demo site | Done |
+| 8.2 | Marketplace listing: name, tagline, description, 3–5 screenshots, icon, privacy policy (GitHub page), data-residency/Runs-on-Atlassian notes, support contact, security self-assessment | Submitted for review **by day 5** |
+| 8.3 | Docs: README (done), ARCHITECTURE.md with the diagram image, SECURITY.md, COST.md, CODING_AGENTS.md, CHANGELOG | Done |
+| 8.4 | Demo site reset script: wipe + reseed in one command so judges can try it | `node scripts/seed.mjs reset` |
+| 8.5 | **Demo video ≤ 3 min** (script in §5); record at 1080p, captions, no dead air | Uploaded |
+| 8.6 | Devpost write-up: problem, what it does, how it's built, challenges, what's next, the bonus tracks claimed with evidence for each | Submitted |
+| 8.7 | Make the GitHub repo public; tag `v1.0.0` | Done |
+| 8.8 | Submit **at least 6 hours before the deadline** | ✅ |
+
+---
+
+## 4. Schedule with parallel agent lanes
+
+| Day | You (integrator) | Lane A: engine | Lane B: Jira/agent | Lane C: Bitbucket/MCP | Lane D: graph/stale | Lane E: UI |
+|---|---|---|---|---|---|---|
+| 0 | Phase 0 | – | – | – | – | – |
+| 1 | Run spikes S1–S9, decide §2.1 | 2.1 eval harness, 2.2 golden set | S4 spike | S2/S3 spikes | S5 spike | – |
+| 2 | Review/merge, migrations v004–v006 | 2.3–2.5 | 3.1–3.3 | 4.1–4.3 | 5.1 | 6.1 skeleton |
+| 3 | Review/merge, demo dry run #1 | 2.6–2.8 | 3.4 assignable agent | 4.4–4.6 | 5.2–5.4 | 6.1–6.2 |
+| 4 | **Feature freeze at end of day**, dry run #2 | eval tuning | 3.5–3.6 | 4.7–4.8 | 5.5–5.6 | 6.3–6.4 |
+| 5 | Marketplace listing (8.2), docs | 7.x | 7.x bug fixes | 7.x | 7.x | screenshots |
+| 6 | Security/cost/app review, record video | fixes | fixes | fixes | fixes | fixes |
+| 7 | Devpost write-up, submit early | – | – | – | – | – |
+
+**The one rule:** after the end of day 4, only bug fixes, polish and submission work.
+
+## 5. Demo script (≤ 3 minutes)
+
+1. **0:00 Problem (15 s).** "Teams write decisions down. Then tickets, PRs and AI agents contradict them, and nobody notices until production."
+2. **0:15 Indexing (20 s).** Confluence ADR-004 with the byline "Drift: 3 decisions". Dashboard: 18 decisions across 6 pages.
+3. **0:35 Jira (35 s).** Create "Billing: call Ledger REST API directly". The Drift comment appears with the quote and link; the issue panel shows Dismiss/Resolve.
+4. **1:10 Assignable agent (20 s).** Assign an issue to Drift and a context brief appears with decisions, owners and linked pages.
+5. **1:30 Coding agent via MCP (35 s).** In Claude Code: "add MongoDB for onboarding docs". Claude calls Drift, sees the ADR-001 conflict, and proposes a JSONB column instead.
+6. **2:05 Bitbucket (20 s).** A PR adding token TTL = 24 h gets a Drift comment and a failed merge check.
+7. **2:25 Stale docs (20 s).** A merged PR intentionally changes a convention, so the decision becomes "possibly stale" and a Jira task goes to the page owner (Teamwork Graph).
+8. **2:45 Trust and architecture (15 s).** Verbatim-quote grounding, dismiss learning, Atlassian-hosted LLMs, no egress.
+
+## 6. How to run the AI agents
+
+- **One lane = one git worktree + branch + PR.** Example: `git worktree add ../drift-laneC -b lane-c/bitbucket`, then start Claude Code in that folder.
+- **Kick-off prompt per lane:** "Read `docs/PLAN.md` §2.3 contracts and Phase N. Implement tasks N.x–N.y. Don't change contract files except via a separate PR. Add tests. Run `npm run check`. Open a PR with a summary and test evidence."
+- **Use the Forge skills** available in Claude Code: `forge-app-builder` (features), `forge-debugger` (broken deploys), `forge-security-review`, `forge-cost-optimizer` and `forge-app-review` (phase 7).
+- **Only you deploy.** Agents run `npm run check` and `forge lint`; you merge, then `forge deploy` once and test on the site. Use `forge tunnel` for fast iteration.
+- **Merge order:** contract/migration PRs → engine → lanes. Rebase lanes daily.
+- **Daily:** run the eval harness and the demo script; anything broken becomes the next morning's first task.
+
+## 7. Risks
+
+| Risk | Likelihood | Impact | Mitigation |
+|---|---|---|---|
+| Bitbucket can't read the site's decision index | Medium | High | Spike S2 on day 1; options C/D |
+| Assignable-agent API is limited or in preview | Medium | Medium | Automation-rule fallback (S4) |
+| Teamwork Graph API coverage is limited | Medium | Medium | REST fallbacks (S5) |
+| LLM cost quota ($1/h for unpaid apps) throttles testing | High | Medium | Haiku for most calls, content-hash skip, small eval set, backoff |
+| Rovo not enabled on the dev site | Low | High | Check in Phase 0.3 |
+| Marketplace review not done before the deadline | High | Low | Submit the listing on day 5; "submitted" is usually enough |
+| Parallel agents create merge chaos | Medium | Medium | Contracts first, small PRs, daily rebase, single deployer |
+| False positives in the demo | Medium | High | Golden set + eval harness + thresholds; rehearse on a freshly reset site |
