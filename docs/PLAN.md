@@ -100,7 +100,7 @@ Any change to these goes in its own small PR, merged first, before the dependent
 | 0.1 | Register on the Codegeist 2026 Devpost page; read the rules, judging criteria, deadline (note the time zone) and what the submission form requires (video length, repo access, test site/credentials for judges) | ☐ |
 | 0.2 | Developer site at <https://go.atlassian.com/cloud-dev> with **Jira, Confluence, Jira Service Management** (optional) | ☐ |
 | 0.3 | **Rovo enabled** on the site (Admin → Rovo/AI settings). Confirm you can open Rovo chat and Rovo Studio | ☐ |
-| 0.4 | **Bitbucket Cloud workspace** (free) with one demo repo `lumen-payments`; link it to the Jira site (Jira → Apps → Bitbucket) so PRs show on issues | ☐ |
+| 0.4 | **Bitbucket Cloud workspace** (free) with one demo repo `lumen-payments`; link it to the Jira site (Jira → Apps → Bitbucket) so PRs show on issues | 🟡 Workspace `one-atlas-jgya` created; repo/link & `.env` pending |
 | 0.5 | API token for the **same Atlassian account** as `forge login`; save it in a password manager, never in the repo | ☐ |
 | 0.6 | Node ≥ 22.23.4 ✅, Forge CLI 16.x ✅, `forge login` ✅, `forge register` ✅ | ✅ |
 | 0.7 | `npm install` → `npm run deploy` (typecheck + tests + `forge deploy`) | ✅ |
@@ -108,7 +108,7 @@ Any change to these goes in its own small PR, merged first, before the dependent
 | 0.9 | `forge install list` shows both installs; `forge logs -e development` shows `db.migrated` | ✅ |
 | 0.10 | Create Jira project **PAY** (Scrum template) and run `node scripts/seed/index.mjs pages` | ✅ |
 | 0.11 | Commit the registered `manifest.yml` and push | ✅ |
-| 0.12 | Marketplace **partner/vendor profile** at developer.atlassian.com/console (needed for listing; approval can take days, so start now) | ☐ |
+| 0.12 | Marketplace **partner/vendor profile** at developer.atlassian.com/console (needed for listing; approval can take days, so start now) | 🟡 Developer Space `Drift_Dev_Env` exists; Marketplace publish pending |
 | 0.13 | Claude Code set up in the repo (`cd ~/Downloads/DevPost/drift && claude`); optionally connect the Forge docs MCP server so agents use current Forge docs | ☐ |
 
 **Exit criteria:** the app is installed in Jira and Confluence, migrations have run, and the seed pages exist.
