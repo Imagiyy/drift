@@ -1,14 +1,16 @@
-# Drift Evaluation Report
+# Drift Pipeline Regression Report (Offline)
 
-- **Mode:** offline pipeline (extraction grounding/vetting + BM25 candidate selection + finding vetting)
+> **Note:** Offline mode tests deterministic HTML-to-text conversion, verbatim quote grounding (`vetDecisions`), BM25 top-20 candidate retrieval (`selectCandidates`), and finding vetting (`vetFindings`) using simulated outputs. It does **not** measure live LLM extraction/judgement precision or recall — run `npm run eval -- --live` with `DRIFT_EVAL_URL` for real model metrics.
+
+- **Mode:** offline pipeline test (deterministic vetting + BM25 retrieval)
 - **Dataset:** 15 pages (21 expected decisions), 25 issues (10 controls)
 
-## Summary
+## Pipeline Pass Summary
 
-| Stage | TP | FP | FN | TN | Precision | Recall | Target |
-|---|---|---|---|---|---|---|---|
-| Extraction vetting | 21 | 0 | 0 | 30 | 1.000 | 1.000 | P >= 0.90, R >= 0.80 |
-| Issue retrieval & vetting | 15 | 0 | 0 | 10 | 1.000 | 1.000 | P >= 0.90, R >= 0.80 |
+| Pipeline Stage | Passed | Unexpected FP | Missed FN | Rejected Decoys/Controls | Gate Rate |
+|---|---|---|---|---|---|
+| Extraction grounding & vetting | 21/21 | 0 | 0 | 30 | 100% / 100% |
+| Issue BM25 retrieval & vetting | 15/15 | 0 | 0 | 10 | 100% / 100% |
 
 ## Golden Pages
 

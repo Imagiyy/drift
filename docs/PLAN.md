@@ -139,14 +139,14 @@ Each spike is time-boxed to about 1–2 hours, produces a note in `docs/spikes/S
 
 | # | Task | Acceptance |
 |---|---|---|
-| 2.1 | **Evaluation harness** `eval/run.ts`: runs extraction and checking on the golden set and reports precision/recall | ✅ Offline P=1.000, R=1.000 |
+| 2.1 | **Evaluation harness** `eval/run.ts`: runs extraction and checking on the golden set and reports precision/recall | 🟡 Pipeline harness built (`eval/run.ts`); live LLM eval pending tunnel run |
 | 2.2 | Expand the golden set: 15 pages (ADRs, runbooks, API guides, noise pages) and 25 issues, about 40% of them controls | ✅ `eval/golden/*` |
-| 2.3 | Prompt tuning: extraction (handles "superseded", "proposed" and tables) and checking (near-misses, partial compliance) | ✅ Done |
+| 2.3 | Prompt tuning: extraction (handles "superseded", "proposed" and tables) and checking (near-misses, partial compliance) | 🟡 Prompts tuned; live eval baseline pending |
 | 2.4 | Chunking for long pages (> `maxPageChars`): split by heading, extract per chunk, merge and deduplicate | ✅ `src/lib/chunk.ts` |
 | 2.5 | Supersession: a newer decision on the same topic marks the old one `superseded` | ✅ `v007` + `supersession.ts` |
 | 2.6 | Settings table + `getSettings()` with defaults (watched spaces, thresholds, comment mode) | ✅ `v004` + `settings.ts` |
 | 2.7 | Audit table and writes on dismiss/resolve/settings change | ✅ `v005` + `audit.ts` |
-| 2.8 | Retry/idempotency review: duplicate queue deliveries never double-comment | ✅ Tested |
+| 2.8 | Retry/idempotency review: duplicate queue deliveries never double-comment | ✅ Claim-first SQL + hash skip |
 
 ---
 
@@ -155,9 +155,9 @@ Each spike is time-boxed to about 1–2 hours, produces a note in `docs/spikes/S
 | # | Task | Acceptance |
 |---|---|---|
 | 3.1 | **Jira issue panel** (UI Kit, `jira:issuePanel`): list findings with the decision, quote, link, confidence, and **Dismiss / Resolve** buttons | ✅ Built |
-| 3.2 | "Re-check now" button on the panel | ✅ Built |
-| 3.3 | Comment mode setting: `comment` (default) / `panel-only` for noise-sensitive teams | ✅ Built |
-| 3.4 | **Assignable agent**: context brief on assignment + `context-brief` action | ✅ Built (toggle Work item surface in Rovo Studio) |
+| 3.2 | "Re-check now" button on the panel | ✅ Built (auto-polls after queue) |
+| 3.3 | Comment mode setting: `comment` (default) / `panel-only` for noise-sensitive teams | ✅ Backend only (admin UI in Phase 6) |
+| 3.4 | **Assignable agent**: context brief on assignment + `context-brief` action | 🟡 Built; needs Spike S4 live verification on Work-item surface |
 | 3.5 | Transition hook: when an issue with an open *conflict* finding moves to Done, ask in a comment whether the decision should be updated (feeds C8) | ✅ Built |
 | 3.6 | Rovo agent prompt v2: covers the brief, why-chain and dismissal flows; conversation starters updated | ✅ Built |
 

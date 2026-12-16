@@ -251,17 +251,19 @@ async function runOffline(): Promise<string> {
     const ext = calcMetrics(extTp, extFp, extFn, extTn);
     const chk = calcMetrics(chkTp, chkFp, chkFn, chkTn);
     const md = [
-      '# Drift Evaluation Report',
+      '# Drift Pipeline Regression Report (Offline)',
       '',
-      `- **Mode:** offline pipeline (extraction grounding/vetting + BM25 candidate selection + finding vetting)`,
+      '> **Note:** Offline mode tests deterministic HTML-to-text conversion, verbatim quote grounding (`vetDecisions`), BM25 top-20 candidate retrieval (`selectCandidates`), and finding vetting (`vetFindings`) using simulated outputs. It does **not** measure live LLM extraction/judgement precision or recall — run `npm run eval -- --live` with `DRIFT_EVAL_URL` for real model metrics.',
+      '',
+      `- **Mode:** offline pipeline test (deterministic vetting + BM25 retrieval)`,
       `- **Dataset:** ${pages.length} pages (${corpus.length} expected decisions), ${issues.length} issues (${issues.filter((i) => i.expectedVerdict === 'none').length} controls)`,
       '',
-      '## Summary',
+      '## Pipeline Pass Summary',
       '',
-      '| Stage | TP | FP | FN | TN | Precision | Recall | Target |',
-      '|---|---|---|---|---|---|---|---|',
-      `| Extraction vetting | ${ext.tp} | ${ext.fp} | ${ext.fn} | ${ext.tn} | ${ext.precision.toFixed(3)} | ${ext.recall.toFixed(3)} | P >= 0.90, R >= 0.80 |`,
-      `| Issue retrieval & vetting | ${chk.tp} | ${chk.fp} | ${chk.fn} | ${chk.tn} | ${chk.precision.toFixed(3)} | ${chk.recall.toFixed(3)} | P >= 0.90, R >= 0.80 |`,
+      '| Pipeline Stage | Passed | Unexpected FP | Missed FN | Rejected Decoys/Controls | Gate Rate |',
+      '|---|---|---|---|---|---|',
+      `| Extraction grounding & vetting | ${ext.tp}/${ext.tp + ext.fn} | ${ext.fp} | ${ext.fn} | ${ext.tn} | ${(ext.precision * 100).toFixed(0)}% / ${(ext.recall * 100).toFixed(0)}% |`,
+      `| Issue BM25 retrieval & vetting | ${chk.tp}/${chk.tp + chk.fn} | ${chk.fp} | ${chk.fn} | ${chk.tn} | ${(chk.precision * 100).toFixed(0)}% / ${(chk.recall * 100).toFixed(0)}% |`,
       '',
       '## Golden Pages',
       '',
@@ -281,7 +283,7 @@ async function runOffline(): Promise<string> {
     mkdirSync(dirname(reportPath), { recursive: true });
     writeFileSync(reportPath, md, 'utf8');
     console.log(
-      `Eval complete (offline): extraction P=${ext.precision.toFixed(3)} R=${ext.recall.toFixed(3)} | check P=${chk.precision.toFixed(3)} R=${chk.recall.toFixed(3)}`,
+      `Pipeline test complete (offline, simulated LLM outputs): extraction gate=${ext.tp}/${ext.tp + ext.fn} | retrieval+vetting gate=${chk.tp}/${chk.tp + chk.fn}`,
     );
 
     if (ext.precision < 0.9 || ext.recall < 0.8 || chk.precision < 0.9 || chk.recall < 0.8) {
