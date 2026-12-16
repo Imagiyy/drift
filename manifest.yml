@@ -1,0 +1,207 @@
+modules:
+  # ── AI: Atlassian-hosted Claude models (no data leaves Atlassian) ──
+  llm:
+    - key: drift-llm
+      model:
+        - claude
+
+  # ── Storage: decision index + findings ──
+  sql:
+    - key: drift-db
+      engine: mysql
+
+  # ── Product events → queues ──
+  trigger:
+    - key: lifecycle-trigger
+      function: on-lifecycle
+      events:
+        - avi:forge:installed:app
+        - avi:forge:upgraded:app
+    - key: page-trigger
+      function: on-page-event
+      events:
+        - avi:confluence:created:page
+        - avi:confluence:updated:page
+      filter:
+        ignoreSelf: true
+    - key: issue-trigger
+      function: on-issue-event
+      events:
+        - avi:jira:created:issue
+        - avi:jira:updated:issue
+      filter:
+        ignoreSelf: true
+
+  consumer:
+    - key: migration-consumer
+      queue: drift-migrations
+      function: run-migrations
+    - key: index-consumer
+      queue: drift-index
+      function: index-page
+    - key: check-consumer
+      queue: drift-check
+      function: check-issue
+
+  # ── Rovo agent ──
+  rovo:agent:
+    - key: drift-agent
+      name: Drift
+      description: Knows your team's documented decisions and flags work that contradicts them.
+      prompt: resource:agent-prompts;agent.md
+      conversationStarters:
+        - Why do we do it this way? Find the decision behind it
+        - Check this Jira issue against our documented decisions
+        - Does this plan conflict with anything we've decided?
+        - Index the ENG Confluence space
+      followUpPrompt: Suggest up to 3 short follow-ups, such as checking a related issue or opening the source decision page.
+      actions:
+        - find-decisions
+        - check-change
+        - check-issue
+        - index-space
+        - dismiss-finding
+        - drift-status
+
+  action:
+    - key: find-decisions
+      name: Find team decisions
+      function: find-decisions-fn
+      actionVerb: GET
+      description: >
+        Search the team's recorded engineering decisions (extracted from Confluence) relevant to a topic,
+        component, technology, or question like "why do we use X". Returns each decision with its
+        verbatim source quote and a link to the Confluence page it came from.
+      inputs:
+        query:
+          title: Query
+          type: string
+          required: true
+          description: Topic, component, technology or question to find decisions about.
+    - key: check-change
+      name: Check change against decisions
+      function: check-change-fn
+      actionVerb: GET
+      description: >
+        Check a proposed change (a code diff, implementation plan, or design description) against the team's
+        recorded decisions BEFORE it is made. Returns conflicts and risks, each citing the decision and source page.
+        Coding agents should call this before committing code.
+      inputs:
+        change:
+          title: Change
+          type: string
+          required: true
+          description: The unified diff, plan, or description of the change.
+        kind:
+          title: Kind
+          type: string
+          required: false
+          description: Either "diff" or "plan". Defaults to diff.
+    - key: check-issue
+      name: Check Jira issue
+      function: check-issue-fn
+      actionVerb: GET
+      description: >
+        Check a Jira issue's summary and description against the team's recorded decisions, and list findings Drift
+        has already reported on it. Use when the user asks whether a ticket conflicts with how the team works.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: The Jira issue key, e.g. PAY-123.
+    - key: index-space
+      name: Index Confluence space
+      function: index-space-fn
+      actionVerb: TRIGGER
+      description: Index (or re-index) every page in a Confluence space so its decisions become searchable and enforceable.
+      inputs:
+        spaceKey:
+          title: Space key
+          type: string
+          required: true
+          description: The Confluence space key, e.g. ENG.
+    - key: dismiss-finding
+      name: Dismiss or resolve a finding
+      function: dismiss-finding-fn
+      actionVerb: UPDATE
+      description: Mark a Drift finding as a false alarm (dismissed) or fixed (resolved), by its finding id.
+      inputs:
+        findingId:
+          title: Finding id
+          type: string
+          required: true
+          description: The finding id shown in Drift's Jira comment.
+        resolution:
+          title: Resolution
+          type: string
+          required: false
+          description: Either "dismissed" (false alarm, default) or "resolved" (fixed).
+    - key: drift-status
+      name: Drift status
+      function: drift-status-fn
+      actionVerb: GET
+      description: Show how many pages and decisions Drift has indexed and how many findings are open.
+      inputs:
+        detail:
+          title: Detail
+          type: boolean
+          required: false
+          description: Unused; reserved for a detailed breakdown.
+
+  # ── MCP: expose read-only tools to Claude Code, Cursor, etc. ──
+  rovo:mcp:
+    - key: drift-mcp
+      name: Drift
+      tools:
+        - find-decisions
+        - check-change
+        - check-issue
+        - drift-status
+
+  function:
+    - key: on-lifecycle
+      handler: index.onLifecycle
+    - key: on-page-event
+      handler: index.onPageEvent
+    - key: on-issue-event
+      handler: index.onIssueEvent
+    - key: run-migrations
+      handler: index.runMigrationsConsumer
+      timeoutSeconds: 900
+    - key: index-page
+      handler: index.indexPageConsumer
+      timeoutSeconds: 900
+    - key: check-issue
+      handler: index.checkIssueConsumer
+      timeoutSeconds: 900
+    - key: find-decisions-fn
+      handler: index.findDecisions
+    - key: check-change-fn
+      handler: index.checkChangeAction
+    - key: check-issue-fn
+      handler: index.checkIssueAction
+    - key: index-space-fn
+      handler: index.indexSpace
+    - key: dismiss-finding-fn
+      handler: index.dismissFinding
+    - key: drift-status-fn
+      handler: index.driftStatus
+
+resources:
+  - key: agent-prompts
+    path: prompts
+
+permissions:
+  scopes:
+    - read:confluence-content.summary
+    - read:page:confluence
+    - read:space:confluence
+    - read:jira-work
+    - write:jira-work
+
+app:
+  runtime:
+    name: nodejs22.x
+  # Replaced by `forge register` (see README).
+  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000

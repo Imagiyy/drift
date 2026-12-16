@@ -1,0 +1,71 @@
+import { getPage as fetchPage } from '../atlassian/confluence';
+import { CONFIG } from '../config';
+import * as repo from '../db/repo';
+import { hash, quoteAppearsIn, storageToText, truncate } from '../lib/text';
+import { log } from '../lib/log';
+import { completeJson } from '../llm/client';
+import { EXTRACT_SYSTEM, extractUser } from '../llm/prompts';
+import { ExtractedDecision, ExtractionResult, parseEach } from '../llm/schemas';
+
+export type IndexOutcome =
+  | { status: 'indexed'; decisions: number; rejected: number }
+  | { status: 'unchanged' }
+  | { status: 'removed' }
+  | { status: 'empty' };
+
+/**
+ * Keep only decisions that are confident enough and whose quote really exists
+ * in the page. Deduplicates by normalised statement.
+ */
+export function vetDecisions(raw: unknown[], pageText: string): { kept: ExtractedDecision[]; rejected: number } {
+  const { ok, rejected } = parseEach(raw, ExtractedDecision);
+  const seen = new Set<string>();
+  const kept: ExtractedDecision[] = [];
+  let dropped = rejected;
+  for (const d of ok) {
+    const key = d.statement.toLowerCase().replace(/\W+/g, ' ').trim();
+    if (d.confidence < CONFIG.minDecisionConfidence || !quoteAppearsIn(d.source_quote, pageText) || seen.has(key)) {
+      dropped++;
+      continue;
+    }
+    seen.add(key);
+    kept.push(d);
+  }
+  return { kept, rejected: dropped };
+}
+
+export async function indexPage(pageId: string): Promise<IndexOutcome> {
+  const page = await fetchPage(pageId);
+  if (!page) {
+    await repo.deletePage(pageId);
+    return { status: 'removed' };
+  }
+
+  const text = storageToText(page.storage);
+  const contentHash = hash(`${page.title}\n${text}`);
+  const existing = await repo.getPage(pageId);
+  if (existing?.content_hash === contentHash) return { status: 'unchanged' };
+
+  const meta = {
+    page_id: page.id,
+    title: page.title,
+    space_key: page.spaceKey,
+    version: page.version,
+    content_hash: contentHash,
+    url: page.url,
+    owner_account_id: page.ownerId,
+  };
+
+  if (text.length < 80) {
+    await repo.replacePageDecisions(meta, []);
+    return { status: 'empty' };
+  }
+
+  const out = ExtractionResult.parse(
+    await completeJson(CONFIG.models.extract, EXTRACT_SYSTEM, extractUser(page.title, truncate(text, CONFIG.maxPageChars))),
+  );
+  const { kept, rejected } = vetDecisions(out.decisions, text);
+  await repo.replacePageDecisions(meta, kept);
+  log.info('index.page', { pageId, title: page.title, decisions: kept.length, rejected });
+  return { status: 'indexed', decisions: kept.length, rejected };
+}

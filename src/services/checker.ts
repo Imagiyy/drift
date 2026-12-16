@@ -1,0 +1,121 @@
+import { CONFIG } from '../config';
+import * as repo from '../db/repo';
+import type { DecisionWithSource } from '../db/repo';
+import { rank } from '../lib/rank';
+import { truncate } from '../lib/text';
+import { completeJson } from '../llm/client';
+import { CHECK_SYSTEM, checkUser } from '../llm/prompts';
+import { CheckFinding, CheckResult, parseEach } from '../llm/schemas';
+
+export interface EnrichedFinding extends CheckFinding {
+  decision: DecisionWithSource;
+}
+
+export function decisionSearchText(d: DecisionWithSource): string {
+  return [d.statement, d.scope, d.tags.replace(/,/g, ' '), d.rationale, d.page_title].join(' ');
+}
+
+/**
+ * Pick the decisions worth showing the model. Small logs go in whole (recall
+ * matters more than cost there); larger ones are BM25-ranked against the change.
+ * Decisions humans have repeatedly dismissed get demoted.
+ */
+export function selectCandidates(
+  change: string,
+  decisions: DecisionWithSource[],
+  dismissals: Map<string, number>,
+  k: number = CONFIG.candidateDecisions,
+): DecisionWithSource[] {
+  if (decisions.length <= k) return decisions;
+  const ranked = rank(
+    change,
+    decisions.map((d) => ({ ...d, text: decisionSearchText(d) })),
+    k * 2,
+  );
+  return ranked
+    .map((d) => ({ d, score: d.score / (1 + (dismissals.get(d.id) ?? 0)) }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, k)
+    .map(({ d }) => d);
+}
+
+/** Validate model output: real decision ids, confident, one finding per decision. */
+export function vetFindings(
+  raw: unknown[],
+  candidates: DecisionWithSource[],
+  minConfidence: number = CONFIG.minFindingConfidence,
+): EnrichedFinding[] {
+  const byId = new Map(candidates.map((d) => [d.id, d]));
+  const { ok } = parseEach(raw, CheckFinding);
+  const seen = new Set<string>();
+  const out: EnrichedFinding[] = [];
+  for (const f of ok) {
+    const decision = byId.get(f.decision_id);
+    if (!decision || f.confidence < minConfidence || seen.has(f.decision_id)) continue;
+    seen.add(f.decision_id);
+    out.push({ ...f, decision });
+  }
+  // Conflicts first, then by confidence.
+  return out.sort((a, b) =>
+    a.verdict === b.verdict ? b.confidence - a.confidence : a.verdict === 'conflict' ? -1 : 1,
+  );
+}
+
+export interface CheckOutcome {
+  findings: EnrichedFinding[];
+  considered: number;
+  totalDecisions: number;
+}
+
+export async function checkChange(kind: 'jira-issue' | 'diff' | 'plan', change: string): Promise<CheckOutcome> {
+  const [decisions, dismissals] = await Promise.all([repo.listDecisions(), repo.dismissalCounts()]);
+  const candidates = selectCandidates(change, decisions, dismissals);
+  if (candidates.length === 0) return { findings: [], considered: 0, totalDecisions: decisions.length };
+
+  const out = CheckResult.parse(
+    await completeJson(
+      CONFIG.models.check,
+      CHECK_SYSTEM,
+      checkUser(
+        kind,
+        truncate(change, CONFIG.maxChangeChars),
+        candidates.map((d) => ({
+          id: d.id,
+          statement: d.statement,
+          scope: d.scope,
+          rationale: d.rationale,
+          pageTitle: d.page_title,
+        })),
+      ),
+    ),
+  );
+  return {
+    findings: vetFindings(out.findings, candidates),
+    considered: candidates.length,
+    totalDecisions: decisions.length,
+  };
+}
+
+/** Plain-JSON view of decisions, for Rovo / MCP consumers. */
+export function decisionView(d: DecisionWithSource) {
+  return {
+    id: d.id,
+    decision: d.statement,
+    rationale: d.rationale || undefined,
+    scope: d.scope || undefined,
+    quote: d.source_quote,
+    source: { title: d.page_title, url: d.page_url },
+    ownerAccountId: d.owner_account_id || undefined,
+  };
+}
+
+export function findingView(f: EnrichedFinding, findingId?: string) {
+  return {
+    findingId,
+    verdict: f.verdict,
+    confidence: f.confidence,
+    explanation: f.explanation,
+    suggestion: f.suggestion || undefined,
+    decision: decisionView(f.decision),
+  };
+}
