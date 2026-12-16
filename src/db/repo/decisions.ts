@@ -1,34 +1,51 @@
 import { sql } from '@forge/sql';
-import { randomUUID } from 'node:crypto';
-import { ensureSchema } from '../schema';
+import { createHash } from 'node:crypto';
+import { normalizeStatementKey } from '../../lib/text';
+import { mysqlNow } from '../../lib/time';
 import type { DecisionRow, DecisionWithSource, NewDecision, PageRow } from '../../types/decision';
+import { ensureSchema } from '../schema';
 
 export type { DecisionRow, DecisionWithSource, NewDecision };
 
-/** MySQL DATETIME literal in UTC. */
-const now = () => new Date().toISOString().slice(0, 19).replace('T', ' ');
+/** Derive a stable deterministic decision ID from page + normalised statement. */
+export function decisionIdFor(pageId: string, statement: string): string {
+  return createHash('sha256')
+    .update(`decision\0${pageId}\0${normalizeStatementKey(statement)}`)
+    .digest('hex')
+    .slice(0, 32);
+}
 
 /**
- * Replace everything we know about a page. Forge SQL has no multi-statement
- * transactions, so order matters: delete-then-insert decisions, then upsert the
- * page row last (its content_hash is what makes re-indexing skip). If we crash
- * midway, the hash is stale and the next event re-indexes cleanly.
+ * Upsert decisions for a page using deterministic IDs so edits to unrelated
+ * sections preserve decision IDs, dismissal learning, finding links, and
+ * `superseded` status. Prunes only decisions removed from the page, and
+ * upserts the page row last so a crash midway leaves `content_hash` stale.
  */
 export async function replacePageDecisions(
   page: Omit<PageRow, 'indexed_at' | 'decision_count'>,
   decisions: NewDecision[],
 ): Promise<string[]> {
   await ensureSchema();
-  await sql.prepare('DELETE FROM decisions WHERE page_id = ?').bindParams(page.page_id).execute();
-  const ts = now();
+  const ts = mysqlNow();
   const insertedIds: string[] = [];
+  const seen = new Set<string>();
+
   for (const d of decisions) {
-    const id = randomUUID();
+    const id = decisionIdFor(page.page_id, d.statement);
+    if (seen.has(id)) continue;
+    seen.add(id);
     insertedIds.push(id);
     await sql
       .prepare(
         `INSERT INTO decisions (id, page_id, statement, rationale, scope, tags, source_quote, confidence, status, source_kind, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', 'confluence', ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', 'confluence', ?)
+         ON DUPLICATE KEY UPDATE
+           statement = VALUES(statement),
+           rationale = VALUES(rationale),
+           scope = VALUES(scope),
+           tags = VALUES(tags),
+           source_quote = VALUES(source_quote),
+           confidence = VALUES(confidence)`,
       )
       .bindParams(
         id,
@@ -43,6 +60,17 @@ export async function replacePageDecisions(
       )
       .execute();
   }
+
+  if (insertedIds.length === 0) {
+    await sql.prepare('DELETE FROM decisions WHERE page_id = ?').bindParams(page.page_id).execute();
+  } else {
+    const placeholders = insertedIds.map(() => '?').join(', ');
+    await sql
+      .prepare(`DELETE FROM decisions WHERE page_id = ? AND id NOT IN (${placeholders})`)
+      .bindParams(page.page_id, ...insertedIds)
+      .execute();
+  }
+
   await sql
     .prepare(
       `INSERT INTO pages (page_id, title, space_key, version, content_hash, url, owner_account_id, decision_count, indexed_at)
@@ -59,10 +87,11 @@ export async function replacePageDecisions(
       page.content_hash,
       page.url,
       page.owner_account_id,
-      decisions.length,
+      insertedIds.length,
       ts,
     )
     .execute();
+
   return insertedIds;
 }
 

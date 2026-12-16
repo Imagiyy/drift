@@ -94,6 +94,11 @@ export function normalize(text: string): string {
     .trim();
 }
 
+/** Normalise a decision statement for deduplication and stable ID derivation. */
+export function normalizeStatementKey(statement: string): string {
+  return statement.toLowerCase().replace(/\W+/g, ' ').trim();
+}
+
 /**
  * Anti-hallucination guard: the model must cite a quote that really appears in
  * the source. We compare normalised text so punctuation/whitespace differences

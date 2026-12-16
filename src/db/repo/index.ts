@@ -1,5 +1,6 @@
 export { getPage, deletePage, type PageRow } from './pages';
 export {
+  decisionIdFor,
   replacePageDecisions,
   listDecisions,
   markDecisionsSuperseded,

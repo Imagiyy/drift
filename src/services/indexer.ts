@@ -2,7 +2,7 @@ import { getPage as fetchPage } from '../atlassian/confluence';
 import { CONFIG } from '../config';
 import * as repo from '../db/repo';
 import { chunkStorage } from '../lib/chunk';
-import { hash, quoteAppearsIn, storageToText } from '../lib/text';
+import { hash, normalizeStatementKey, quoteAppearsIn, storageToText } from '../lib/text';
 import { errMessage, log } from '../lib/log';
 import { completeJson } from '../llm/client';
 import { EXTRACT_SYSTEM, extractUser } from '../llm/prompts';
@@ -27,7 +27,7 @@ export function vetDecisions(
   const kept: ExtractedDecision[] = [];
   let dropped = rejected;
   for (const d of ok) {
-    const key = d.statement.toLowerCase().replace(/\W+/g, ' ').trim();
+    const key = normalizeStatementKey(d.statement);
     if (d.confidence < minConfidence || !quoteAppearsIn(d.source_quote, pageText) || seen.has(key)) {
       dropped++;
       continue;
