@@ -22,8 +22,6 @@ modules:
       events:
         - avi:confluence:created:page
         - avi:confluence:updated:page
-      filter:
-        ignoreSelf: true
     - key: issue-trigger
       function: on-issue-event
       events:
@@ -47,7 +45,7 @@ modules:
       function: index-page
     - key: check-consumer
       queue: drift-check
-      function: check-issue
+      function: check-issue-consumer-fn
     - key: brief-consumer
       queue: drift-brief
       function: generate-brief
@@ -93,10 +91,9 @@ modules:
       function: find-decisions-fn
       actionVerb: GET
       description: >
-        Search the team's recorded engineering decisions (extracted from
-        Confluence) relevant to a topic, component, technology, or question like
-        "why do we use X". Returns each decision with its verbatim source quote
-        and a link to the Confluence page it came from.
+        Search recorded team decisions (from Confluence) by topic, component, or
+        question ("why do we use X"). Returns decisions with verbatim quotes and
+        source page links.
       inputs:
         query:
           title: Query
@@ -108,10 +105,9 @@ modules:
       function: check-change-fn
       actionVerb: GET
       description: >
-        Check a proposed change (a code diff, implementation plan, or design
-        description) against the team's recorded decisions BEFORE it is made.
-        Returns conflicts and risks, each citing the decision and source page.
-        Coding agents should call this before committing code.
+        Check a proposed diff, implementation plan, or design description against
+        recorded decisions before committing. Returns conflicts and risks with
+        verbatim citations and source links.
       inputs:
         change:
           title: Change
@@ -219,7 +215,7 @@ modules:
     - key: index-page
       handler: index.indexPageConsumer
       timeoutSeconds: 900
-    - key: check-issue
+    - key: check-issue-consumer-fn
       handler: index.checkIssueConsumer
       timeoutSeconds: 900
     - key: generate-brief
