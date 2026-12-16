@@ -187,4 +187,67 @@ describe('generateIssueBrief', () => {
     await expect(generateIssueBrief('PAY-11', { post: true })).rejects.toThrow(/Jira comment on PAY-11 failed: 500/);
     expect(deletedAuditIds).toHaveLength(1);
   });
+
+  it('does NOT delete brief claim if claimFinding fails after addComment already posted', async () => {
+    const d1 = makeDecision({ id: 'd-1', statement: 'Use PostgreSQL' });
+    const deletedAuditIds: string[] = [];
+
+    mockRequestJira.mockImplementation(async (_url: string, init?: { method?: string }) => {
+      if (init?.method === 'POST') return { ok: true, status: 201, text: async () => '' };
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          key: 'PAY-12',
+          fields: { summary: 'Database choice', description: 'Consider MongoDB', issuetype: { name: 'Task' } },
+        }),
+      };
+    });
+
+    mockExecuteRaw.mockResolvedValue({ rows: [] });
+    mockPrepare.mockImplementation((query?: string) => {
+      const bound = {
+        execute: vi.fn(async () => {
+          if (query?.includes('FROM decisions')) return { rows: [d1] };
+          if (query?.includes('INSERT IGNORE INTO audit')) return { rows: { affectedRows: 1 } };
+          if (query?.includes('INSERT IGNORE INTO findings')) throw new Error('Transient SQL error');
+          return { rows: [] };
+        }),
+      };
+      return {
+        bindParams: vi.fn((...args: unknown[]) => {
+          if (query?.includes('DELETE FROM audit WHERE id = ?')) deletedAuditIds.push(String(args[0]));
+          return bound;
+        }),
+        execute: bound.execute,
+      };
+    });
+
+    mockChat.mockImplementation(async ({ model }: { model: string }) => ({
+      choices: [
+        {
+          message: {
+            content: JSON.stringify(
+              model.includes('sonnet')
+                ? {
+                    findings: [
+                      { decision_id: 'd-1', verdict: 'conflict', explanation: 'Uses MongoDB.', confidence: 0.9 },
+                    ],
+                  }
+                : {
+                    summary: 'Use PostgreSQL for billing.',
+                    relevant_decisions: [],
+                    open_questions: [],
+                    recommended_actions: [],
+                  },
+            ),
+          },
+        },
+      ],
+      usage: { total_tokens: 50 },
+    }));
+
+    await expect(generateIssueBrief('PAY-12', { post: true })).rejects.toThrow(/Transient SQL error/);
+    expect(deletedAuditIds).toHaveLength(0);
+  });
 });

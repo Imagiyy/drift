@@ -3,16 +3,17 @@ import { decisionIdFor, replacePageDecisions } from '../../../src/db/repo/decisi
 import { mockPrepare } from '../../helpers/forgeMocks';
 
 describe('decision repository deterministic IDs and upserts', () => {
-  it('derives stable IDs invariant to punctuation and casing, and scoped to pageId', () => {
-    const a = decisionIdFor('page-1', 'Billing must NEVER call Ledger directly!');
-    const b = decisionIdFor('page-1', 'billing must never call ledger directly');
-    const c = decisionIdFor('page-2', 'billing must never call ledger directly');
+  it('derives stable IDs from pageId and verbatim source_quote regardless of statement rewording', () => {
+    const quote = 'The Billing service must never call the Ledger service directly over HTTP or gRPC.';
+    const a = decisionIdFor('page-1', quote);
+    const b = decisionIdFor('page-1', quote.toLowerCase());
+    const c = decisionIdFor('page-2', quote);
     expect(a).toBe(b);
     expect(a).not.toBe(c);
     expect(a).toMatch(/^[0-9a-f]{32}$/);
   });
 
-  it('upserts decisions without overwriting status/superseded_by and prunes only removed IDs', async () => {
+  it('upserts decisions using source_quote IDs without overwriting status/superseded_by and prunes removed IDs', async () => {
     const executed: Array<{ query: string; args: unknown[] }> = [];
     mockPrepare.mockImplementation((query = '') => {
       const bound = {
@@ -39,17 +40,17 @@ describe('decision repository deterministic IDs and upserts', () => {
       },
       [
         {
-          statement: 'Use PostgreSQL for billing',
+          statement: 'Reworded summary: always use Postgres for billing',
           rationale: 'ACID',
           scope: 'billing',
           tags: ['db'],
-          source_quote: 'Use PostgreSQL for billing',
+          source_quote: 'We use PostgreSQL as the system of record for billing.',
           confidence: 0.9,
         },
       ],
     );
 
-    expect(ids).toEqual([decisionIdFor('p-1', 'Use PostgreSQL for billing')]);
+    expect(ids).toEqual([decisionIdFor('p-1', 'We use PostgreSQL as the system of record for billing.')]);
     const upsertCall = executed.find((e) => e.query.includes('INSERT INTO decisions'));
     expect(upsertCall?.query).toContain('ON DUPLICATE KEY UPDATE');
     expect(upsertCall?.query).not.toContain('status = VALUES(status)');

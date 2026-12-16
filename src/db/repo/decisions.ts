@@ -7,10 +7,14 @@ import { ensureSchema } from '../schema';
 
 export type { DecisionRow, DecisionWithSource, NewDecision };
 
-/** Derive a stable deterministic decision ID from page + normalised statement. */
-export function decisionIdFor(pageId: string, statement: string): string {
+/**
+ * Derive a stable deterministic decision ID from page + verbatim `source_quote`
+ * (or normalised statement fallback) so LLM rewording on re-extraction keeps
+ * the same decision ID across edits.
+ */
+export function decisionIdFor(pageId: string, sourceQuoteOrStatement: string): string {
   return createHash('sha256')
-    .update(`decision\0${pageId}\0${normalizeStatementKey(statement)}`)
+    .update(`decision\0${pageId}\0${normalizeStatementKey(sourceQuoteOrStatement)}`)
     .digest('hex')
     .slice(0, 32);
 }
@@ -31,8 +35,13 @@ export async function replacePageDecisions(
   const seen = new Set<string>();
 
   for (const d of decisions) {
-    const id = decisionIdFor(page.page_id, d.statement);
-    if (seen.has(id)) continue;
+    const keySource = d.source_quote || d.statement;
+    let id = decisionIdFor(page.page_id, keySource);
+    if (seen.has(id)) {
+      let n = 2;
+      while (seen.has(decisionIdFor(page.page_id, `${keySource}#${n}`))) n++;
+      id = decisionIdFor(page.page_id, `${keySource}#${n}`);
+    }
     seen.add(id);
     insertedIds.push(id);
     await sql

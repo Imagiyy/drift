@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { addComment, getIssue, issueText } from '../atlassian/jira';
 import { CONFIG } from '../config';
 import * as repo from '../db/repo';
@@ -103,35 +104,42 @@ export async function promptDecisionUpdateOnDone(
   const openConflicts = existingFindings.filter((f) => f.status === 'open' && f.verdict === 'conflict');
   if (openConflicts.length === 0) return { status: 'skipped' };
 
-  const alreadyPrompted = await repo.hasAudit('issue.done_prompted', 'jira', issueKey);
-  if (alreadyPrompted) return { status: 'skipped' };
-
-  const decisions = await repo.listDecisions();
-  const byId = new Map(decisions.map((d) => [d.id, d]));
-
-  await addComment(
-    issueKey,
-    buildDoneConflictPromptComment(
-      issueKey,
-      openConflicts.map((f) => {
-        const d = byId.get(f.decision_id);
-        return {
-          decisionStatement: f.decision_statement,
-          pageTitle: d?.page_title ?? 'Decision record',
-          pageUrl: d?.page_url ?? '',
-          findingId: f.id,
-        };
-      }),
-    ),
-  );
-
-  await repo.insertAudit({
+  const claimId = createHash('sha256').update(`done-prompt\0${issueKey}`).digest('hex').slice(0, 32);
+  const claimed = await repo.claimAudit({
+    id: claimId,
     actorAccountId: 'drift-system',
     action: 'issue.done_prompted',
     targetType: 'jira',
     targetId: issueKey,
     details: { conflictIds: openConflicts.map((f) => f.id) },
   });
-  log.info('issue.done_prompted', { issueKey, conflicts: openConflicts.length });
-  return { status: 'prompted', count: openConflicts.length };
+  if (!claimed) return { status: 'skipped' };
+
+  let posted = false;
+  try {
+    const decisions = await repo.listDecisions();
+    const byId = new Map(decisions.map((d) => [d.id, d]));
+
+    await addComment(
+      issueKey,
+      buildDoneConflictPromptComment(
+        issueKey,
+        openConflicts.map((f) => {
+          const d = byId.get(f.decision_id);
+          return {
+            decisionStatement: f.decision_statement,
+            pageTitle: d?.page_title ?? 'Decision record',
+            pageUrl: d?.page_url ?? '',
+            findingId: f.id,
+          };
+        }),
+      ),
+    );
+    posted = true;
+    log.info('issue.done_prompted', { issueKey, conflicts: openConflicts.length });
+    return { status: 'prompted', count: openConflicts.length };
+  } catch (e) {
+    if (!posted) await repo.deleteAuditById(claimId);
+    throw e;
+  }
 }

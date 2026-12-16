@@ -244,13 +244,16 @@ describe('checkIssue idempotency, hash-skip, and comment modes', () => {
     expect(commentCount).toBe(0);
   });
 
-  it('prompts once when an issue with an open conflict moves to Done', async () => {
+  it('prompts once when an issue with an open conflict moves to Done and rolls back claim if comment fails', async () => {
     const d1 = makeDecision({ id: 'd-1', statement: 'Billing must never call Ledger directly' });
     let commentCount = 0;
-    let prompted = false;
+    let claimed = false;
+    let failComment = true;
+    const deletedAuditIds: string[] = [];
 
     mockRequestJira.mockImplementation(async (_url: string, init?: { method?: string }) => {
       if (init?.method === 'POST') {
+        if (failComment) return { ok: false, status: 503, text: async () => 'Unavailable' };
         commentCount++;
         return { ok: true, status: 201, text: async () => '' };
       }
@@ -280,22 +283,33 @@ describe('checkIssue idempotency, hash-skip, and comment modes', () => {
               ],
             };
           }
-          if (query?.includes('FROM audit')) {
-            return {
-              rows: prompted ? [{ id: 'a-1' }] : [],
-            };
+          if (query?.includes('INSERT IGNORE INTO audit')) {
+            const first = !claimed;
+            claimed = true;
+            return { rows: { affectedRows: first ? 1 : 0 } };
           }
-          if (query?.includes('FROM decisions')) return { rows: [d1] };
-          if (query?.includes('INSERT INTO audit')) {
-            prompted = true;
+          if (query?.includes('DELETE FROM audit WHERE id = ?')) {
+            claimed = false;
             return { rows: [] };
           }
+          if (query?.includes('FROM decisions')) return { rows: [d1] };
           return { rows: [] };
         }),
       };
-      return { bindParams: vi.fn(() => bound), execute: bound.execute };
+      return {
+        bindParams: vi.fn((...args: unknown[]) => {
+          if (query?.includes('DELETE FROM audit WHERE id = ?')) deletedAuditIds.push(String(args[0]));
+          return bound;
+        }),
+        execute: bound.execute,
+      };
     });
 
+    await expect(promptDecisionUpdateOnDone('PAY-3')).rejects.toThrow(/Jira comment on PAY-3 failed: 503/);
+    expect(deletedAuditIds).toHaveLength(1);
+    expect(commentCount).toBe(0);
+
+    failComment = false;
     const first = await promptDecisionUpdateOnDone('PAY-3');
     expect(first).toEqual({ status: 'prompted', count: 1 });
     expect(commentCount).toBe(1);

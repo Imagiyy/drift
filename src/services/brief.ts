@@ -106,6 +106,7 @@ export async function generateIssueBrief(
     }
   }
 
+  let posted = false;
   try {
     const [checkOutcome, rawBrief] = await Promise.all([
       checkChange('jira-issue', text),
@@ -153,6 +154,7 @@ export async function generateIssueBrief(
           recommendedActions: parsed.recommended_actions,
         }),
       );
+      posted = true;
 
       // Persist discovered conflicts/risks so they also appear in the Jira issue panel.
       for (const f of checkOutcome.findings) {
@@ -182,8 +184,8 @@ export async function generateIssueBrief(
       recommendedActions: parsed.recommended_actions,
     };
   } catch (e) {
-    if (opts.post) {
-      // Release brief claim so retries can generate and post the brief cleanly.
+    if (opts.post && !posted) {
+      // Release brief claim only if the comment has not yet been posted.
       await repo.deleteAuditById(claimId);
     }
     throw e;

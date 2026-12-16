@@ -297,7 +297,9 @@ async function runOffline(): Promise<string> {
 
 async function runLive(): Promise<void> {
   if (!liveUrl) {
-    console.error('Set DRIFT_EVAL_URL to run live evaluation against a tunneled/deployed Forge endpoint.');
+    console.error(
+      'Live eval is not wired in manifest.yml yet (no dev webtrigger module). Use `npm run eval` for the offline pipeline test, or set DRIFT_EVAL_URL once an eval webtrigger is added.',
+    );
     process.exit(1);
   }
   let tp = 0;

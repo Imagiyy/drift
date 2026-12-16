@@ -1,6 +1,6 @@
 # Drift Evaluation Harness
 
-Measures decision-extraction and consistency-checking quality against the golden dataset in `eval/golden/`.
+Measures decision-extraction and consistency-checking pipeline behavior against the golden dataset in `eval/golden/`.
 
 ## Targets (Phase 2)
 - Precision >= 0.90
@@ -12,20 +12,16 @@ Measures decision-extraction and consistency-checking quality against the golden
 
 ## Usage
 
-### Offline deterministic pipeline check (CI / local)
-Runs the pure extraction/checking pipeline (`storageToText`, `quoteAppearsIn`, `vetDecisions`, `selectCandidates`, `vetFindings`) against golden fixtures and writes `eval/reports/latest.md`:
+### Offline pipeline regression test (CI / local)
+Runs the deterministic extraction/checking pipeline (`storageToText`, `quoteAppearsIn`, `vetDecisions`, `selectCandidates`, `vetFindings`) using simulated model outputs and writes `eval/reports/latest.md`:
 ```bash
 npm run eval
 ```
 
-### Live evaluation against a deployed / tunneled Forge app
-Set `DRIFT_EVAL_URL` to a tunneled/deployed check endpoint (or run against the seeded site) to evaluate end-to-end LLM precision and recall:
-```bash
-DRIFT_EVAL_URL=https://... npm run eval -- --live
-```
+### Live LLM evaluation (not wired yet)
+`--live` is scaffolded in `eval/run.ts` (requires `DRIFT_EVAL_URL`), but no dev `webtrigger` module is defined in `manifest.yml` yet. Until that endpoint is added, run `npm run eval` for deterministic pipeline checks or test end-to-end against the seeded Confluence/Jira site.
 
 ## Adding Cases
 1. Add a page to `eval/golden/pages.json` with a realistic `storage` HTML body and `expectedDecisions` (each with a verbatim `source_quote`).
-2. Add an issue to `eval/golden/issues.json` with `expectedVerdict` (`conflict` | `risk` | `none`) and `expectedPageId` (or `null` for controls).
+2. Add an issue to `eval/golden/issues.json` with `expectedVerdict` (`conflict` | `risk` | `none`) and `expectedDecisionId` (or `null` for controls).
 3. Run `npm run eval` and review `eval/reports/latest.md`.
-
