@@ -1,15 +1,15 @@
 import { CONFIG } from '../config';
 import * as repo from '../db/repo';
-import type { DecisionWithSource } from '../db/repo';
+import type { Decision, DecisionWithSource } from '../types/decision';
+import type { CheckOutcome, EnrichedFinding, Finding } from '../types/finding';
+import type { ChangeKind } from '../types/change';
 import { rank } from '../lib/rank';
 import { truncate } from '../lib/text';
 import { completeJson } from '../llm/client';
 import { CHECK_SYSTEM, checkUser } from '../llm/prompts';
 import { CheckFinding, CheckResult, parseEach } from '../llm/schemas';
 
-export interface EnrichedFinding extends CheckFinding {
-  decision: DecisionWithSource;
-}
+export type { CheckOutcome, EnrichedFinding };
 
 export function decisionSearchText(d: DecisionWithSource): string {
   return [d.statement, d.scope, d.tags.replace(/,/g, ' '), d.rationale, d.page_title].join(' ');
@@ -61,13 +61,7 @@ export function vetFindings(
   );
 }
 
-export interface CheckOutcome {
-  findings: EnrichedFinding[];
-  considered: number;
-  totalDecisions: number;
-}
-
-export async function checkChange(kind: 'jira-issue' | 'diff' | 'plan', change: string): Promise<CheckOutcome> {
+export async function checkChange(kind: ChangeKind, change: string): Promise<CheckOutcome> {
   const [decisions, dismissals] = await Promise.all([repo.listDecisions(), repo.dismissalCounts()]);
   const candidates = selectCandidates(change, decisions, dismissals);
   if (candidates.length === 0) return { findings: [], considered: 0, totalDecisions: decisions.length };
@@ -97,7 +91,7 @@ export async function checkChange(kind: 'jira-issue' | 'diff' | 'plan', change: 
 }
 
 /** Plain-JSON view of decisions, for Rovo / MCP consumers. */
-export function decisionView(d: DecisionWithSource) {
+export function decisionView(d: DecisionWithSource): Decision {
   return {
     id: d.id,
     decision: d.statement,
@@ -109,7 +103,7 @@ export function decisionView(d: DecisionWithSource) {
   };
 }
 
-export function findingView(f: EnrichedFinding, findingId?: string) {
+export function findingView(f: EnrichedFinding, findingId?: string): Finding {
   return {
     findingId,
     verdict: f.verdict,

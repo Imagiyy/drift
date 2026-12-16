@@ -6,36 +6,20 @@
  *   ATLASSIAN_EMAIL=you@example.com \
  *   ATLASSIAN_API_TOKEN=... \
  *   CONFLUENCE_SPACE=ENG JIRA_PROJECT=PAY \
- *   node scripts/seed.mjs [pages|issues|all]
+ *   node scripts/seed/index.mjs [pages|issues|all]
  *
  * Create the Jira project (key PAY, any software template) in the UI first.
  * The Confluence space is created if missing. Re-running skips pages that exist.
  */
-import { issues, pages } from './seed-data.mjs';
+import { adf, createClient, getAtlassianConfig } from './atlassian.mjs';
+import { issues } from './data/issues.mjs';
+import { pages } from './data/pages.mjs';
 
-const { ATLASSIAN_SITE, ATLASSIAN_EMAIL, ATLASSIAN_API_TOKEN } = process.env;
 const SPACE = process.env.CONFLUENCE_SPACE ?? 'ENG';
 const PROJECT = process.env.JIRA_PROJECT ?? 'PAY';
 const what = process.argv[2] ?? 'all';
 
-if (!ATLASSIAN_SITE || !ATLASSIAN_EMAIL || !ATLASSIAN_API_TOKEN) {
-  console.error('Set ATLASSIAN_SITE, ATLASSIAN_EMAIL and ATLASSIAN_API_TOKEN.');
-  process.exit(1);
-}
-
-const base = `https://${ATLASSIAN_SITE.replace(/^https?:\/\//, '').replace(/\/$/, '')}`;
-const auth = `Basic ${Buffer.from(`${ATLASSIAN_EMAIL}:${ATLASSIAN_API_TOKEN}`).toString('base64')}`;
-
-async function call(method, path, body) {
-  const res = await fetch(base + path, {
-    method,
-    headers: { Authorization: auth, Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const text = await res.text();
-  if (!res.ok) throw new Error(`${method} ${path} -> ${res.status}: ${text.slice(0, 500)}`);
-  return text ? JSON.parse(text) : {};
-}
+const call = createClient(getAtlassianConfig());
 
 async function ensureSpace() {
   const found = await call('GET', `/wiki/api/v2/spaces?keys=${SPACE}`);
@@ -66,12 +50,6 @@ async function seedPages() {
     console.log(`+ page: ${p.title}`);
   }
 }
-
-const adf = (text) => ({
-  type: 'doc',
-  version: 1,
-  content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
-});
 
 async function seedIssues() {
   for (const i of issues) {

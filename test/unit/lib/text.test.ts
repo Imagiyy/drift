@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adfToText, hash, quoteAppearsIn, storageToText, truncate } from '../src/lib/text';
+import { adfToText, hash, quoteAppearsIn, storageToText, truncate } from '../../../src/lib/text';
 
 describe('storageToText', () => {
   it('keeps block structure and decodes entities', () => {

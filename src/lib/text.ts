@@ -78,7 +78,7 @@ export function adfToText(node: unknown): string {
 /** Collapse runs of whitespace while keeping paragraph breaks. */
 export function collapse(text: string): string {
   return text
-    .replace(/[ \t\f\v ]+/g, ' ')
+    .replace(/[ \t\f\v\u00a0]+/g, ' ')
     .replace(/ *\n */g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();

@@ -44,11 +44,11 @@ drift/
 ├── package.json                           ✅      scripts: check, test, lint, eval, seed, deploy       [I]
 ├── package-lock.json                      ✅
 ├── tsconfig.json                          ✅
-├── vitest.config.ts                       🆕      coverage thresholds, test/ setup file                [P7·F]
-├── eslint.config.js                       🆕      typescript-eslint + react rules for UI Kit          [P7·F]
-├── .prettierrc                            🆕
-├── .editorconfig                          🆕
-├── .nvmrc                                 🆕      22.23.4 (or newer)
+├── vitest.config.ts                       ✅      coverage thresholds, test/ setup file                [P2.0·I]
+├── eslint.config.js                       ✅      typescript-eslint rules                              [P2.0·I]
+├── .prettierrc                            ✅
+├── .editorconfig                          ✅
+├── .nvmrc                                 ✅      22.23.4 (or newer)
 ├── .env.example                           ✅      ATLASSIAN_SITE / EMAIL / API_TOKEN placeholders for scripts
 ├── .gitignore                             ✅
 │
@@ -64,7 +64,7 @@ drift/
 │   ├── index.ts                           ✅ (contract) ONLY place Forge handlers are exported         [I]
 │   ├── config.ts                          ✅ (contract) defaults: models, thresholds, queue names      [I]
 │   │
-│   ├── types/                             🆕 (contract) shared domain types, no runtime code           [P2.0·I]
+│   ├── types/                             ✅ (contract) shared domain types, no runtime code           [P2.0·I]
 │   │   ├── decision.ts                            Decision, DecisionStatus, DecisionSource
 │   │   ├── finding.ts                             Finding, Verdict, TargetType (jira | bitbucket-pr | change)
 │   │   ├── change.ts                              ChangeKind, ChangeInput (text | diff | plan) + metadata
@@ -88,7 +88,7 @@ drift/
 │   ├── llm/
 │   │   ├── client.ts                      ✅      Forge LLM chat → JSON, usage logging
 │   │   ├── schemas.ts                     ✅ (contract) zod schemas for every LLM output
-│   │   └── prompts/                       🔁      split from prompts.ts                                [P2.0·I]
+│   │   └── prompts/                       ✅      split from prompts.ts                                [P2.0·I]
 │   │       ├── index.ts                           re-exports
 │   │       ├── extract.ts                         decision extraction                                 [P2·A]
 │   │       ├── check.ts                           change vs decisions                                 [P2·A]
@@ -98,7 +98,7 @@ drift/
 │   │
 │   ├── db/
 │   │   ├── schema.ts                      ✅ (contract) append-only migrations v001…                  [I]
-│   │   └── repo/                          🔁      split from repo.ts                                   [P2.0·I]
+│   │   └── repo/                          ✅      split from repo.ts                                   [P2.0·I]
 │   │       ├── index.ts                           re-exports
 │   │       ├── pages.ts                           pages table
 │   │       ├── decisions.ts                       decisions table (+ status, supersession)            [P2·A]
@@ -127,13 +127,14 @@ drift/
 │   │   ├── settings.ts                    🆕      getSettings() with defaults + caching                [P2·A]
 │   │   └── bridge.ts                      🆕      cross-install decision access (§2.1 option C/D)      [P4·C]
 │   │
-│   ├── handlers/                          🔁      split from events.ts / actions.ts                    [P2.0·I]
+│   ├── handlers/                          ✅      split from events.ts / actions.ts                    [P2.0·I]
 │   │   ├── triggers/                              Thin: validate event → enqueue. Never call the LLM here.
 │   │   │   ├── lifecycle.ts                       installed/upgraded → migrations
 │   │   │   ├── confluence.ts                      page created/updated (+ deleted)
 │   │   │   ├── jira.ts                            issue created/updated/assigned/transitioned          [P3·B]
 │   │   │   └── bitbucket.ts               🆕      PR created/updated/fulfilled                         [P4·C]
 │   │   ├── consumers/                             Queue workers (≤ 900 s). Return InvocationError to retry.
+│   │   │   ├── retry.ts                           InvocationError retry classifier
 │   │   │   ├── migrations.ts
 │   │   │   ├── indexPage.ts
 │   │   │   ├── checkIssue.ts
@@ -141,6 +142,7 @@ drift/
 │   │   │   ├── brief.ts                   🆕                                                           [P3·B]
 │   │   │   └── stale.ts                   🆕                                                           [P5·D]
 │   │   ├── actions/                               Rovo actions = MCP tools. Return JSON, never throw.
+│   │   │   ├── shared.ts                          safely() error wrapper and input helpers
 │   │   │   ├── findDecisions.ts
 │   │   │   ├── checkChange.ts
 │   │   │   ├── checkIssue.ts
@@ -182,10 +184,10 @@ drift/
 │           └── index.tsx                          admin settings + onboarding wizard                   [P6·E]
 │
 ├── test/                                          Mirrors src/. Vitest. No Forge runtime needed.
-│   ├── setup.ts                           🆕      global vi.mock for @forge/* modules                  [P2.0·I]
+│   ├── setup.ts                           ✅      global vi.mock for @forge/* modules                  [P2.0·I]
 │   ├── helpers/
-│   │   ├── forgeMocks.ts                  🆕      fake sql/llm/api/queue with in-memory state          [P2.0·I]
-│   │   └── factories.ts                   🆕      makeDecision(), makeFinding(), makeEvent()
+│   │   ├── forgeMocks.ts                  ✅      fake sql/llm/api/queue with in-memory state          [P2.0·I]
+│   │   └── factories.ts                   ✅      makeDecision(), makeFinding(), makeEvent()
 │   ├── fixtures/
 │   │   ├── pages/*.html                   🆕      Confluence storage samples (macros, tables, long)
 │   │   ├── adf/*.json                     🆕      Jira descriptions
@@ -193,7 +195,7 @@ drift/
 │   │   ├── events/*.json                  🆕      real trigger payloads captured with forge logs
 │   │   └── llm/*.json                     🆕      recorded model outputs (good, malformed, injected)
 │   ├── unit/
-│   │   ├── lib/        text · json · rank · adf · markdown · diff · chunk · keys · hmac       (🔁 move existing tests here)
+│   │   ├── lib/        text · json · rank · adf · markdown · diff · chunk · keys · hmac       (✅ existing moved here)
 │   │   ├── services/   indexer · checker · issues · pullRequests · brief · staleness · whyChain · supersession
 │   │   └── handlers/   triggers · consumers · actions (input validation, error shapes)
 │   └── integration/
@@ -210,7 +212,7 @@ drift/
 │   └── reports/                                   generated, git-ignored except latest.md
 │
 ├── scripts/
-│   ├── seed/                              🔁      from seed.mjs / seed-data.mjs                        [P2.0·I]
+│   ├── seed/                              ✅      from seed.mjs / seed-data.mjs                        [P2.0·I]
 │   │   ├── index.mjs                              CLI: pages | issues | bitbucket | reset | all
 │   │   ├── atlassian.mjs                          shared REST client (Basic auth from env)
 │   │   ├── data/

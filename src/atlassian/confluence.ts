@@ -69,12 +69,11 @@ export async function listSpacePageIds(spaceKey: string, max = 1000): Promise<st
   if (!spaceId) throw new Error(`Space "${spaceKey}" not found or not visible to Drift`);
 
   const ids: string[] = [];
-  let next: string | undefined = undefined;
   let res = await api.asApp().requestConfluence(route`/wiki/api/v2/spaces/${spaceId}/pages?limit=250&status=current`);
   for (;;) {
     const page: { results: Array<{ id: string }>; _links?: { next?: string } } = await getJson(res, 'page list');
     ids.push(...page.results.map((r) => r.id));
-    next = page._links?.next;
+    const next = page._links?.next;
     if (!next || ids.length >= max) break;
     // `next` is an Atlassian-issued relative URL, safe to follow as-is.
     res = await api.asApp().requestConfluence(assumeTrustedRoute(next));

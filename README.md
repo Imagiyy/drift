@@ -79,7 +79,7 @@ src/db/                 Forge SQL schema/migrations and repository
 src/atlassian/          Confluence + Jira REST wrappers
 src/lib/                Pure helpers: text conversion, JSON extraction, BM25, ADF builder
 test/                   Vitest unit tests (no Forge runtime needed)
-scripts/seed.mjs        Seeds a dev site with the "Lumen Pay" demo data
+scripts/seed/           Seeds a dev site with the "Lumen Pay" demo data
 ```
 
 ## Setup
@@ -101,9 +101,9 @@ scripts/seed.mjs        Seeds a dev site with the "Lumen Pay" demo data
    ```
 5. **Seed demo data:** create a Jira project with key `PAY`, then:
    ```bash
-   ATLASSIAN_SITE=<site>.atlassian.net ATLASSIAN_EMAIL=<you> ATLASSIAN_API_TOKEN=<token> node scripts/seed.mjs pages
+   ATLASSIAN_SITE=<site>.atlassian.net ATLASSIAN_EMAIL=<you> ATLASSIAN_API_TOKEN=<token> node scripts/seed/index.mjs pages
    ```
-   In Rovo chat, pick the **Drift** agent and say "index the ENG space". Then seed the issues: `node scripts/seed.mjs issues`.
+   In Rovo chat, pick the **Drift** agent and say "index the ENG space". Then seed the issues: `node scripts/seed/index.mjs issues`.
 6. **Connect Claude Code via MCP:** an admin enables the app's tools under *Atlassian Administration → Apps → Sites → (site) → Connected apps*. Then:
    ```bash
    claude mcp add --transport http drift https://mcp.atlassian.com/forge/<app-uuid>

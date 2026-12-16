@@ -1,0 +1,63 @@
+import { vi } from 'vitest';
+
+export interface FakeQueuePush {
+  queueKey: string;
+  events: unknown[];
+}
+
+export const queuePushes: FakeQueuePush[] = [];
+
+export class FakeQueue {
+  constructor(private readonly opts: { key: string }) {}
+  async push(payload: unknown): Promise<void> {
+    const events = Array.isArray(payload) ? payload : [payload];
+    queuePushes.push({ queueKey: this.opts.key, events });
+  }
+}
+
+export class FakeInvocationError extends Error {
+  readonly retryAfter?: number;
+  readonly retryReason?: string;
+  constructor(opts: { retryAfter?: number; retryReason?: string } = {}) {
+    super(opts.retryReason ?? 'InvocationError');
+    this.retryAfter = opts.retryAfter;
+    this.retryReason = opts.retryReason;
+  }
+}
+
+export const FakeInvocationErrorCode = {
+  FUNCTION_RETRY_REQUEST: 'FUNCTION_RETRY_REQUEST',
+  FUNCTION_UPSTREAM_RATE_LIMITED: 'FUNCTION_UPSTREAM_RATE_LIMITED',
+} as const;
+
+export const mockChat = vi.fn();
+export const mockRequestConfluence = vi.fn();
+export const mockRequestJira = vi.fn();
+export const mockRequestBitbucket = vi.fn();
+export const mockExecuteRaw = vi.fn(async () => ({ rows: [] as unknown[] }));
+export const mockPrepare = vi.fn(() => {
+  const bound = {
+    execute: vi.fn(async () => ({ rows: [] as unknown[] })),
+  };
+  return {
+    bindParams: vi.fn(() => bound),
+    execute: bound.execute,
+  };
+});
+
+export const mockMigrationRunner = {
+  enqueue: vi.fn(() => mockMigrationRunner),
+  run: vi.fn(async () => [] as string[]),
+};
+
+export function resetForgeMocks(): void {
+  queuePushes.length = 0;
+  mockChat.mockReset();
+  mockRequestConfluence.mockReset();
+  mockRequestJira.mockReset();
+  mockRequestBitbucket.mockReset();
+  mockExecuteRaw.mockClear();
+  mockPrepare.mockClear();
+  mockMigrationRunner.enqueue.mockClear();
+  mockMigrationRunner.run.mockClear();
+}

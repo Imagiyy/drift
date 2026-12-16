@@ -4,11 +4,9 @@ import * as repo from '../db/repo';
 import { buildFindingsComment } from '../lib/adf';
 import { log } from '../lib/log';
 import { checkChange, type EnrichedFinding } from './checker';
+import type { IssueCheckOutcome } from '../types/finding';
 
-export type IssueCheckOutcome =
-  | { status: 'skipped'; reason: string }
-  | { status: 'clean'; considered: number }
-  | { status: 'flagged'; posted: number; findings: Array<EnrichedFinding & { findingId: string }> };
+export type { IssueCheckOutcome };
 
 /**
  * Check a Jira issue against the decision log and comment once per new finding.

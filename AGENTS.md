@@ -24,7 +24,7 @@ Drift extracts the decisions a team documented in Confluence ("Billing must neve
 | Live dev against the site | `forge tunnel` (integrator only) |
 | Deploy | `npm run deploy` (**integrator only; agents never deploy**) |
 | Logs | `forge logs -e development -n 100` |
-| Seed demo data | `node scripts/seed.mjs pages|issues` (needs `.env` values) |
+| Seed demo data | `node scripts/seed/index.mjs pages\|issues` (needs `.env` values) |
 
 Node ≥ 22.23.4. The Forge runtime is `nodejs22.x`.
 

@@ -6,12 +6,9 @@ import { log } from '../lib/log';
 import { completeJson } from '../llm/client';
 import { EXTRACT_SYSTEM, extractUser } from '../llm/prompts';
 import { ExtractedDecision, ExtractionResult, parseEach } from '../llm/schemas';
+import type { IndexOutcome } from '../types/decision';
 
-export type IndexOutcome =
-  | { status: 'indexed'; decisions: number; rejected: number }
-  | { status: 'unchanged' }
-  | { status: 'removed' }
-  | { status: 'empty' };
+export type { IndexOutcome };
 
 /**
  * Keep only decisions that are confident enough and whose quote really exists

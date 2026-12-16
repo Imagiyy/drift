@@ -1,0 +1,89 @@
+import { sql, type UpdateQueryResponse } from '@forge/sql';
+import { randomUUID } from 'node:crypto';
+import { ensureSchema } from '../schema';
+import type { FindingRow } from '../../types/finding';
+
+export type { FindingRow };
+
+const now = () => new Date().toISOString().slice(0, 19).replace('T', ' ');
+
+export async function stats(): Promise<{ pages: number; decisions: number; openFindings: number }> {
+  await ensureSchema();
+  const [p, d, f] = await Promise.all([
+    sql.executeRaw<{ n: number }>('SELECT COUNT(*) AS n FROM pages'),
+    sql.executeRaw<{ n: number }>('SELECT COUNT(*) AS n FROM decisions'),
+    sql.executeRaw<{ n: number }>("SELECT COUNT(*) AS n FROM findings WHERE status = 'open'"),
+  ]);
+  return {
+    pages: Number(p.rows[0]?.n ?? 0),
+    decisions: Number(d.rows[0]?.n ?? 0),
+    openFindings: Number(f.rows[0]?.n ?? 0),
+  };
+}
+
+/** Decision ids already reported (or dismissed) for a target, so we never nag twice. */
+export async function reportedDecisionIds(targetType: string, targetId: string): Promise<Set<string>> {
+  await ensureSchema();
+  const r = await sql
+    .prepare<{ decision_id: string }>('SELECT decision_id FROM findings WHERE target_type = ? AND target_id = ?')
+    .bindParams(targetType, targetId)
+    .execute();
+  return new Set(r.rows.map((x) => x.decision_id));
+}
+
+/** Decisions humans dismissed often are likely being misapplied; used to demote them. */
+export async function dismissalCounts(): Promise<Map<string, number>> {
+  await ensureSchema();
+  const r = await sql.executeRaw<{ decision_id: string; n: number }>(
+    "SELECT decision_id, COUNT(*) AS n FROM findings WHERE status = 'dismissed' GROUP BY decision_id",
+  );
+  return new Map(r.rows.map((x) => [x.decision_id, Number(x.n)]));
+}
+
+export async function insertFinding(
+  f: Omit<FindingRow, 'id' | 'status' | 'resolved_by' | 'created_at'>,
+): Promise<string> {
+  await ensureSchema();
+  const id = randomUUID();
+  await sql
+    .prepare(
+      `INSERT INTO findings (id, target_type, target_id, decision_id, decision_statement, verdict, explanation, suggestion, confidence, status, resolved_by, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', '', ?)`,
+    )
+    .bindParams(
+      id,
+      f.target_type,
+      f.target_id,
+      f.decision_id,
+      f.decision_statement,
+      f.verdict,
+      f.explanation,
+      f.suggestion,
+      f.confidence,
+      now(),
+    )
+    .execute();
+  return id;
+}
+
+export async function listFindings(targetType: string, targetId: string): Promise<FindingRow[]> {
+  await ensureSchema();
+  const r = await sql
+    .prepare<FindingRow>('SELECT * FROM findings WHERE target_type = ? AND target_id = ? ORDER BY created_at DESC')
+    .bindParams(targetType, targetId)
+    .execute();
+  return r.rows;
+}
+
+export async function setFindingStatus(
+  id: string,
+  status: 'dismissed' | 'resolved',
+  accountId: string,
+): Promise<boolean> {
+  await ensureSchema();
+  const r = await sql
+    .prepare<UpdateQueryResponse>('UPDATE findings SET status = ?, resolved_by = ? WHERE id = ?')
+    .bindParams(status, accountId, id)
+    .execute();
+  return r.rows.affectedRows > 0;
+}
