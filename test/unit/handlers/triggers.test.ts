@@ -49,10 +49,17 @@ describe('Jira trigger filters', () => {
     expect(queuePushes[0]?.events[0]).toMatchObject({ body: { issueKey: 'PAY-9', mode: 'done-prompt' } });
   });
 
-  it('detects Drift agent assignment and enqueues drift-brief', async () => {
+  it('detects Drift agent assignment without firing on unrelated automation bots', async () => {
     const driftAssign = makeEvent('issue', {
       eventType: 'avi:jira:assigned:issue',
       issue: { key: 'PAY-11', fields: { assignee: { accountId: 'bot-1', accountType: 'app', displayName: 'Drift' } } },
+    });
+    const otherBotAssign = makeEvent('issue', {
+      eventType: 'avi:jira:assigned:issue',
+      issue: {
+        key: 'PAY-11',
+        fields: { assignee: { accountId: 'bot-2', accountType: 'app', displayName: 'Jira Automation' } },
+      },
     });
     const humanAssign = makeEvent('issue', {
       eventType: 'avi:jira:assigned:issue',
@@ -62,9 +69,11 @@ describe('Jira trigger filters', () => {
       },
     });
     expect(isDriftAssignmentEvent(driftAssign)).toBe(true);
+    expect(isDriftAssignmentEvent(otherBotAssign)).toBe(false);
     expect(isDriftAssignmentEvent(humanAssign)).toBe(false);
 
     await onIssueAssigned(humanAssign);
+    await onIssueAssigned(otherBotAssign);
     expect(queuePushes).toHaveLength(0);
     await onIssueAssigned(driftAssign);
     expect(queuePushes).toHaveLength(1);

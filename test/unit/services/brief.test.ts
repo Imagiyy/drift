@@ -25,16 +25,20 @@ describe('generateIssueBrief', () => {
     resetSettingsCache();
   });
 
-  it('posts a context brief ADF comment and audit entry while dropping hallucinated ids', async () => {
+  it('posts a context brief once, persists findings for the panel, and deduplicates retries', async () => {
     const d1 = makeDecision({
       id: 'd-1',
       statement: 'Billing must never call Ledger directly',
       owner_account_id: 'acc-owner',
     });
     let postedBody: unknown;
+    let commentCount = 0;
+    let briefClaimed = false;
+    let findingClaimed = false;
 
     mockRequestJira.mockImplementation(async (_url: string, init?: { method?: string; body?: string }) => {
       if (init?.method === 'POST') {
+        commentCount++;
         postedBody = JSON.parse(init.body ?? '{}');
         return { ok: true, status: 201, text: async () => '' };
       }
@@ -54,17 +58,25 @@ describe('generateIssueBrief', () => {
       };
     });
 
-    const auditCalls: unknown[][] = [];
     mockExecuteRaw.mockResolvedValue({ rows: [] });
     mockPrepare.mockImplementation((query?: string) => {
       const bound = {
-        execute: vi.fn(async () => (query?.includes('FROM decisions') ? { rows: [d1] } : { rows: [] })),
+        execute: vi.fn(async () => {
+          if (query?.includes('FROM decisions')) return { rows: [d1] };
+          if (query?.includes('INSERT IGNORE INTO audit')) {
+            const first = !briefClaimed;
+            briefClaimed = true;
+            return { rows: { affectedRows: first ? 1 : 0 } };
+          }
+          if (query?.includes('INSERT IGNORE INTO findings')) {
+            findingClaimed = true;
+            return { rows: { affectedRows: 1 } };
+          }
+          return { rows: [] };
+        }),
       };
       return {
-        bindParams: vi.fn((...args: unknown[]) => {
-          if (query?.includes('INSERT INTO audit')) auditCalls.push(args);
-          return bound;
-        }),
+        bindParams: vi.fn(() => bound),
         execute: bound.execute,
       };
     });
@@ -108,7 +120,71 @@ describe('generateIssueBrief', () => {
     expect(outcome.status).toBe('generated');
     expect(outcome.relevantDecisions).toHaveLength(1);
     expect(outcome.conflicts).toHaveLength(1);
+    expect(findingClaimed).toBe(true);
     expect(JSON.stringify(postedBody)).toContain('Drift Context Brief for PAY-10');
-    expect(auditCalls.some((a) => a.includes('issue.brief_posted'))).toBe(true);
+    expect(commentCount).toBe(1);
+
+    // Duplicate delivery for the same issue text does not post a second brief.
+    const dup = await generateIssueBrief('PAY-10', { post: true });
+    expect(dup.status).toBe('skipped');
+    expect(commentCount).toBe(1);
+  });
+
+  it('releases brief claim if posting fails so retry can succeed', async () => {
+    const d1 = makeDecision({ id: 'd-1', statement: 'Use PostgreSQL' });
+    const deletedAuditIds: string[] = [];
+
+    mockRequestJira.mockImplementation(async (_url: string, init?: { method?: string }) => {
+      if (init?.method === 'POST') return { ok: false, status: 500, text: async () => 'Error' };
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          key: 'PAY-11',
+          fields: { summary: 'Database choice', description: 'Consider MongoDB', issuetype: { name: 'Task' } },
+        }),
+      };
+    });
+
+    mockExecuteRaw.mockResolvedValue({ rows: [] });
+    mockPrepare.mockImplementation((query?: string) => {
+      const bound = {
+        execute: vi.fn(async () => {
+          if (query?.includes('FROM decisions')) return { rows: [d1] };
+          if (query?.includes('INSERT IGNORE INTO audit')) return { rows: { affectedRows: 1 } };
+          return { rows: [] };
+        }),
+      };
+      return {
+        bindParams: vi.fn((...args: unknown[]) => {
+          if (query?.includes('DELETE FROM audit WHERE id = ?')) deletedAuditIds.push(String(args[0]));
+          return bound;
+        }),
+        execute: bound.execute,
+      };
+    });
+
+    mockChat.mockImplementation(async ({ model }: { model: string }) => ({
+      choices: [
+        {
+          message: {
+            content: JSON.stringify(
+              model.includes('sonnet')
+                ? { findings: [] }
+                : {
+                    summary: 'Use PostgreSQL for billing.',
+                    relevant_decisions: [],
+                    open_questions: [],
+                    recommended_actions: [],
+                  },
+            ),
+          },
+        },
+      ],
+      usage: { total_tokens: 50 },
+    }));
+
+    await expect(generateIssueBrief('PAY-11', { post: true })).rejects.toThrow(/Jira comment on PAY-11 failed: 500/);
+    expect(deletedAuditIds).toHaveLength(1);
   });
 });

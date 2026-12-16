@@ -112,13 +112,22 @@ describe('Rovo and MCP action handlers', () => {
     expect(await driftStatus()).toEqual({ error: 'DB offline' });
   });
 
-  it('dismissFinding updates finding status and writes an audit row', async () => {
+  it('dismissFinding checks Jira issue visibility, updates status, and writes an audit row', async () => {
     const boundCalls: unknown[][] = [];
-    let callIdx = 0;
-    mockPrepare.mockImplementation(() => {
-      const idx = callIdx++;
+    mockRequestJira.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ key: 'PAY-1', fields: { summary: 'Test' } }),
+    });
+    mockPrepare.mockImplementation((query = '') => {
       const bound = {
-        execute: vi.fn(async () => (idx === 0 ? { rows: { affectedRows: 1 } } : { rows: [] })),
+        execute: vi.fn(async () => {
+          if (query.includes('SELECT * FROM findings WHERE id = ?')) {
+            return { rows: [{ id: 'f-1', target_type: 'jira', target_id: 'PAY-1' }] };
+          }
+          if (query.includes('UPDATE findings')) return { rows: { affectedRows: 1 } };
+          return { rows: [] };
+        }),
       };
       return {
         bindParams: vi.fn((...args: unknown[]) => {
@@ -137,11 +146,28 @@ describe('Rovo and MCP action handlers', () => {
     expect(boundCalls.some((args) => args.includes('finding.resolved') && args.includes('u-42'))).toBe(true);
   });
 
+  it('dismissFinding refuses to mutate findings for Jira issues the user cannot view', async () => {
+    mockRequestJira.mockResolvedValueOnce({ ok: false, status: 404 });
+    mockPrepare.mockImplementation((query = '') => {
+      const bound = {
+        execute: vi.fn(async () =>
+          query.includes('SELECT * FROM findings WHERE id = ?')
+            ? { rows: [{ id: 'f-secret', target_type: 'jira', target_id: 'SEC-1' }] }
+            : { rows: [] },
+        ),
+      };
+      return { bindParams: vi.fn(() => bound), execute: bound.execute };
+    });
+
+    const res = await dismissFinding({ findingId: 'f-secret' }, { accountId: 'u-42' });
+    expect(res).toEqual({ error: 'No finding with id f-secret.' });
+  });
+
   it('dismissFinding returns an error when missing without writing audit', async () => {
     const boundCalls: unknown[][] = [];
     mockPrepare.mockImplementation(() => {
       const bound = {
-        execute: vi.fn(async () => ({ rows: { affectedRows: 0 } })),
+        execute: vi.fn(async () => ({ rows: [] })),
       };
       return {
         bindParams: vi.fn((...args: unknown[]) => {

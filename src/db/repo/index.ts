@@ -9,13 +9,27 @@ export {
   type NewDecision,
 } from './decisions';
 export {
+  findingIdFor,
   stats,
   reportedDecisionIds,
   dismissalCounts,
   insertFinding,
+  claimFinding,
+  deleteFindingById,
+  getFindingById,
   listFindings,
   setFindingStatus,
+  getIssueCheckHash,
+  upsertIssueCheckHash,
   type FindingRow,
 } from './findings';
 export { getSettingsRow, upsertSettingsRow, type SettingsRow } from './settings';
-export { insertAudit, listAudit, hasAudit, type AuditRow, type NewAuditEntry } from './audit';
+export {
+  insertAudit,
+  claimAudit,
+  deleteAuditById,
+  listAudit,
+  hasAudit,
+  type AuditRow,
+  type NewAuditEntry,
+} from './audit';

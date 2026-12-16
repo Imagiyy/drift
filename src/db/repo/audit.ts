@@ -1,4 +1,4 @@
-import { sql } from '@forge/sql';
+import { sql, type UpdateQueryResponse } from '@forge/sql';
 import { randomUUID } from 'node:crypto';
 import { mysqlNow } from '../../lib/time';
 import { ensureSchema } from '../schema';
@@ -47,6 +47,31 @@ export async function listAudit(limit = 50): Promise<AuditRow[]> {
   const safeLimit = Math.max(1, Math.min(1000, Math.trunc(Number(limit) || 50)));
   const r = await sql.prepare<AuditRow>(`SELECT * FROM audit ORDER BY created_at DESC LIMIT ${safeLimit}`).execute();
   return r.rows;
+}
+
+export async function claimAudit(entry: NewAuditEntry & { id: string }): Promise<boolean> {
+  await ensureSchema();
+  const r = await sql
+    .prepare<UpdateQueryResponse>(
+      `INSERT IGNORE INTO audit (id, actor_account_id, action, target_type, target_id, details, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .bindParams(
+      entry.id,
+      entry.actorAccountId || 'unknown',
+      entry.action,
+      entry.targetType,
+      entry.targetId,
+      JSON.stringify(entry.details ?? {}),
+      mysqlNow(),
+    )
+    .execute();
+  return (r.rows?.affectedRows ?? 0) > 0;
+}
+
+export async function deleteAuditById(id: string): Promise<void> {
+  await ensureSchema();
+  await sql.prepare('DELETE FROM audit WHERE id = ?').bindParams(id).execute();
 }
 
 export async function hasAudit(action: string, targetType: string, targetId: string): Promise<boolean> {

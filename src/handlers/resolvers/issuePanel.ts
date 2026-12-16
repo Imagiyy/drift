@@ -115,7 +115,7 @@ export async function triggerRecheckForUser(
   const issueKey = resolveIssueKey(payload, context);
   await assertCanViewIssue(issueKey);
   // Resolvers must stay fast: enqueue the check rather than calling the LLM inline.
-  await checkQueue.push({ body: { issueKey }, concurrency: { key: 'check', limit: 3 } });
+  await checkQueue.push({ body: { issueKey, force: true }, concurrency: { key: 'check', limit: 3 } });
   log.info('panel.recheck.queued', { issueKey });
   return { queued: true, issueKey };
 }

@@ -31,7 +31,7 @@ export function isDriftAssignmentEvent(event: IssueEvent): boolean {
   if (!event.issue?.key || event.eventType !== 'avi:jira:assigned:issue') return false;
   const assignee = event.issue.fields?.assignee;
   if (!assignee) return false;
-  return assignee.accountType === 'app' || /\bdrift\b/i.test(assignee.displayName ?? '');
+  return /\bdrift\b/i.test(assignee.displayName ?? '');
 }
 
 export async function onIssueEvent(event: IssueEvent): Promise<void> {

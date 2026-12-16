@@ -1,4 +1,3 @@
-import { CONFIG } from '../config';
 import * as repo from '../db/repo';
 import { log } from '../lib/log';
 import { rank } from '../lib/rank';
@@ -6,6 +5,7 @@ import { completeJson } from '../llm/client';
 import { SUPERSEDE_SYSTEM, supersedeUser } from '../llm/prompts';
 import { parseEach, SupersessionMatch, SupersessionResult } from '../llm/schemas';
 import type { DecisionWithSource } from '../types/decision';
+import { getSettings } from './settings';
 
 export interface ValidSupersession {
   oldDecisionId: string;
@@ -53,9 +53,10 @@ export async function detectAndMarkSupersessions(
   );
   if (candidates.length === 0) return 0;
 
+  const settings = await getSettings();
   const out = SupersessionResult.parse(
     await completeJson(
-      CONFIG.models.extract,
+      settings.extractModel,
       SUPERSEDE_SYSTEM,
       supersedeUser(
         newDecisions,

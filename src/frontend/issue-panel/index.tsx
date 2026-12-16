@@ -9,7 +9,7 @@ import ForgeReconciler, {
   Text,
   useProductContext,
 } from '@forge/react';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { PanelFindingView } from '../../handlers/resolvers/issuePanel';
 import { FindingCard } from '../shared/components/FindingCard';
 import { useResolver } from '../shared/hooks/useResolver';
@@ -27,6 +27,14 @@ function IssuePanelApp() {
   const [rechecking, setRechecking] = useState(false);
   const [notice, setNotice] = useState<string | undefined>(undefined);
   const [actionError, setActionError] = useState<string | undefined>(undefined);
+  const pollTimers = useRef<Array<ReturnType<typeof setTimeout>>>([]);
+
+  useEffect(() => {
+    return () => {
+      for (const timer of pollTimers.current) clearTimeout(timer);
+      pollTimers.current = [];
+    };
+  }, []);
 
   if (!context || !issueKey) {
     return (
@@ -55,9 +63,12 @@ function IssuePanelApp() {
     setRechecking(true);
     setNotice(undefined);
     setActionError(undefined);
+    for (const timer of pollTimers.current) clearTimeout(timer);
+    pollTimers.current = [];
     try {
       await invoke('recheck', { issueKey });
-      setNotice('Re-check queued. Refresh in a few seconds to view updated findings.');
+      setNotice('Re-check queued. Refreshing automatically in a few seconds...');
+      pollTimers.current = [setTimeout(() => void reload(), 4000), setTimeout(() => void reload(), 10000)];
     } catch (e) {
       setActionError(e instanceof Error ? e.message : String(e));
     } finally {

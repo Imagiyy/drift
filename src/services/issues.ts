@@ -1,9 +1,9 @@
-import { randomUUID } from 'node:crypto';
 import { addComment, getIssue, issueText } from '../atlassian/jira';
 import { CONFIG } from '../config';
 import * as repo from '../db/repo';
 import { buildDoneConflictPromptComment, buildFindingsComment } from '../lib/adf';
 import { log } from '../lib/log';
+import { hash } from '../lib/text';
 import { checkChange, type EnrichedFinding } from './checker';
 import { getSettings } from './settings';
 import type { IssueCheckOutcome } from '../types/finding';
@@ -16,15 +16,24 @@ export type { IssueCheckOutcome };
  */
 export async function checkIssue(
   issueKey: string,
-  { post, asUser }: { post: boolean; asUser?: boolean },
+  { post, asUser, force }: { post: boolean; asUser?: boolean; force?: boolean },
 ): Promise<IssueCheckOutcome> {
   const issue = await getIssue(issueKey, asUser ?? false);
   if (!issue) return { status: 'skipped', reason: 'issue not found' };
   const text = issueText(issue);
   if (text.length < CONFIG.minIssueTextChars) return { status: 'skipped', reason: 'not enough text to check' };
 
+  const textHash = hash(text);
+  if (post && !force) {
+    const existingHash = await repo.getIssueCheckHash(issue.key);
+    if (existingHash === textHash) return { status: 'skipped', reason: 'unchanged' };
+  }
+
   const { findings, considered } = await checkChange('jira-issue', text);
-  if (findings.length === 0) return { status: 'clean', considered };
+  if (findings.length === 0) {
+    if (post) await repo.upsertIssueCheckHash(issue.key, textHash);
+    return { status: 'clean', considered };
+  }
 
   if (!post) {
     return { status: 'flagged', posted: 0, findings: findings.map((f) => ({ ...f, findingId: '' })) };
@@ -32,36 +41,10 @@ export async function checkIssue(
 
   const already = await repo.reportedDecisionIds('jira', issue.key);
   const fresh = findings.filter((f) => !already.has(f.decision.id));
-  const withIds: Array<EnrichedFinding & { findingId: string }> = fresh.map((f) => ({
-    ...f,
-    findingId: randomUUID(),
-  }));
+  const claimed: Array<EnrichedFinding & { findingId: string }> = [];
 
-  if (withIds.length > 0) {
-    const settings = await getSettings();
-    if (settings.commentMode === 'comment') {
-      await addComment(
-        issue.key,
-        buildFindingsComment(
-          withIds.map((f) => ({
-            verdict: f.verdict,
-            decisionStatement: f.decision.statement,
-            explanation: f.explanation,
-            suggestion: f.suggestion,
-            confidence: f.confidence,
-            pageTitle: f.decision.page_title,
-            pageUrl: f.decision.page_url,
-            sourceQuote: f.decision.source_quote,
-            findingId: f.findingId,
-          })),
-        ),
-      );
-    }
-  }
-
-  for (const f of withIds) {
-    await repo.insertFinding({
-      id: f.findingId,
+  for (const f of fresh) {
+    const res = await repo.claimFinding({
       target_type: 'jira',
       target_id: issue.key,
       decision_id: f.decision.id,
@@ -71,9 +54,42 @@ export async function checkIssue(
       suggestion: f.suggestion,
       confidence: f.confidence,
     });
+    if (res.claimed) claimed.push({ ...f, findingId: res.id });
   }
-  log.info('check.issue', { issueKey, findings: findings.length, posted: withIds.length });
-  return { status: 'flagged', posted: withIds.length, findings: withIds };
+
+  if (claimed.length > 0) {
+    const settings = await getSettings();
+    if (settings.commentMode === 'comment') {
+      try {
+        await addComment(
+          issue.key,
+          buildFindingsComment(
+            claimed.map((f) => ({
+              verdict: f.verdict,
+              decisionStatement: f.decision.statement,
+              explanation: f.explanation,
+              suggestion: f.suggestion,
+              confidence: f.confidence,
+              pageTitle: f.decision.page_title,
+              pageUrl: f.decision.page_url,
+              sourceQuote: f.decision.source_quote,
+              findingId: f.findingId,
+            })),
+          ),
+        );
+      } catch (e) {
+        // Release claimed rows so a retry can re-claim and post the comment cleanly.
+        for (const f of claimed) {
+          await repo.deleteFindingById(f.findingId);
+        }
+        throw e;
+      }
+    }
+  }
+
+  await repo.upsertIssueCheckHash(issue.key, textHash);
+  log.info('check.issue', { issueKey, findings: findings.length, posted: claimed.length });
+  return { status: 'flagged', posted: claimed.length, findings: claimed };
 }
 
 /**

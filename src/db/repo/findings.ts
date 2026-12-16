@@ -1,17 +1,20 @@
 import { sql, type UpdateQueryResponse } from '@forge/sql';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { mysqlNow } from '../../lib/time';
+import type { FindingRow, TargetType } from '../../types/finding';
 import { ensureSchema } from '../schema';
-import type { FindingRow } from '../../types/finding';
 
 export type { FindingRow };
 
-const now = () => new Date().toISOString().slice(0, 19).replace('T', ' ');
+export function findingIdFor(targetType: TargetType, targetId: string, decisionId: string): string {
+  return createHash('sha256').update(`finding\0${targetType}\0${targetId}\0${decisionId}`).digest('hex').slice(0, 32);
+}
 
 export async function stats(): Promise<{ pages: number; decisions: number; openFindings: number }> {
   await ensureSchema();
   const [p, d, f] = await Promise.all([
     sql.executeRaw<{ n: number }>('SELECT COUNT(*) AS n FROM pages'),
-    sql.executeRaw<{ n: number }>('SELECT COUNT(*) AS n FROM decisions'),
+    sql.executeRaw<{ n: number }>("SELECT COUNT(*) AS n FROM decisions WHERE status != 'superseded'"),
     sql.executeRaw<{ n: number }>("SELECT COUNT(*) AS n FROM findings WHERE status = 'open'"),
   ]);
   return {
@@ -60,10 +63,51 @@ export async function insertFinding(
       f.explanation,
       f.suggestion,
       f.confidence,
-      now(),
+      mysqlNow(),
     )
     .execute();
   return id;
+}
+
+/**
+ * Atomically claim a finding slot using its deterministic `(target_type, target_id, decision_id)`
+ * primary key. Returns `true` only for the first worker that claims it.
+ */
+export async function claimFinding(
+  f: Omit<FindingRow, 'id' | 'status' | 'resolved_by' | 'created_at'>,
+): Promise<{ id: string; claimed: boolean }> {
+  await ensureSchema();
+  const id = findingIdFor(f.target_type, f.target_id, f.decision_id);
+  const r = await sql
+    .prepare<UpdateQueryResponse>(
+      `INSERT IGNORE INTO findings (id, target_type, target_id, decision_id, decision_statement, verdict, explanation, suggestion, confidence, status, resolved_by, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', '', ?)`,
+    )
+    .bindParams(
+      id,
+      f.target_type,
+      f.target_id,
+      f.decision_id,
+      f.decision_statement,
+      f.verdict,
+      f.explanation,
+      f.suggestion,
+      f.confidence,
+      mysqlNow(),
+    )
+    .execute();
+  return { id, claimed: (r.rows?.affectedRows ?? 0) > 0 };
+}
+
+export async function deleteFindingById(id: string): Promise<void> {
+  await ensureSchema();
+  await sql.prepare('DELETE FROM findings WHERE id = ?').bindParams(id).execute();
+}
+
+export async function getFindingById(id: string): Promise<FindingRow | undefined> {
+  await ensureSchema();
+  const r = await sql.prepare<FindingRow>('SELECT * FROM findings WHERE id = ?').bindParams(id).execute();
+  return r.rows[0];
 }
 
 export async function listFindings(targetType: string, targetId: string): Promise<FindingRow[]> {
@@ -85,5 +129,26 @@ export async function setFindingStatus(
     .prepare<UpdateQueryResponse>('UPDATE findings SET status = ?, resolved_by = ? WHERE id = ?')
     .bindParams(status, accountId, id)
     .execute();
-  return r.rows.affectedRows > 0;
+  return (r.rows?.affectedRows ?? 0) > 0;
+}
+
+export async function getIssueCheckHash(issueKey: string): Promise<string | undefined> {
+  await ensureSchema();
+  const r = await sql
+    .prepare<{ content_hash: string }>('SELECT content_hash FROM issue_checks WHERE issue_key = ?')
+    .bindParams(issueKey)
+    .execute();
+  return r.rows[0]?.content_hash;
+}
+
+export async function upsertIssueCheckHash(issueKey: string, contentHash: string): Promise<void> {
+  await ensureSchema();
+  await sql
+    .prepare(
+      `INSERT INTO issue_checks (issue_key, content_hash, checked_at)
+       VALUES (?, ?, ?)
+       ON DUPLICATE KEY UPDATE content_hash = VALUES(content_hash), checked_at = VALUES(checked_at)`,
+    )
+    .bindParams(issueKey, contentHash, mysqlNow())
+    .execute();
 }

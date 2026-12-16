@@ -1,9 +1,10 @@
+import { createHash } from 'node:crypto';
 import { addComment, getIssue, issueText } from '../atlassian/jira';
+import { CONFIG } from '../config';
 import * as repo from '../db/repo';
 import { buildContextBriefComment } from '../lib/adf';
 import { log } from '../lib/log';
-import { truncate } from '../lib/text';
-import { CONFIG } from '../config';
+import { hash, truncate } from '../lib/text';
 import { completeJson } from '../llm/client';
 import { BRIEF_SYSTEM, briefUser } from '../llm/prompts';
 import { BriefResult } from '../llm/schemas';
@@ -44,6 +45,10 @@ export function vetBriefDecisions(
   return out;
 }
 
+function briefClaimId(issueKey: string, textHash: string): string {
+  return createHash('sha256').update(`brief\0${issueKey}\0${textHash}`).digest('hex').slice(0, 32);
+}
+
 export async function generateIssueBrief(
   issueKey: string,
   opts: { post: boolean; asUser?: boolean },
@@ -61,6 +66,7 @@ export async function generateIssueBrief(
   }
 
   const text = issueText(issue);
+  const textHash = hash(text);
   const [decisions, dismissals, settings] = await Promise.all([
     repo.listDecisions(),
     repo.dismissalCounts(),
@@ -78,71 +84,108 @@ export async function generateIssueBrief(
     };
   }
 
-  const [checkOutcome, rawBrief] = await Promise.all([
-    checkChange('jira-issue', text),
-    completeJson(
-      settings.extractModel,
-      BRIEF_SYSTEM,
-      briefUser(
-        issue.key,
-        truncate(text, CONFIG.maxChangeChars),
-        candidates.map((d) => ({
-          id: d.id,
-          statement: d.statement,
-          scope: d.scope,
-          rationale: d.rationale,
-          pageTitle: d.page_title,
-        })),
-      ),
-      2500,
-    ),
-  ]);
-
-  const parsed = BriefResult.parse(rawBrief);
-  const vetted = vetBriefDecisions(parsed.relevant_decisions, candidates);
-  const conflicts = checkOutcome.findings.map((f) => ({
-    verdict: f.verdict,
-    statement: f.decision.statement,
-    explanation: f.explanation,
-  }));
-
+  const claimId = briefClaimId(issue.key, textHash);
   if (opts.post) {
-    await addComment(
-      issue.key,
-      buildContextBriefComment({
-        issueKey: issue.key,
-        summary: parsed.summary,
-        conflicts,
-        decisions: vetted.map((v) => ({
-          statement: v.decision.statement,
-          relevance: v.relevance,
-          pageTitle: v.decision.page_title,
-          pageUrl: v.decision.page_url,
-          ownerAccountId: v.decision.owner_account_id || undefined,
-        })),
-        openQuestions: parsed.open_questions,
-        recommendedActions: parsed.recommended_actions,
-      }),
-    );
-    await repo.insertAudit({
+    const claimed = await repo.claimAudit({
+      id: claimId,
       actorAccountId: 'drift-agent',
       action: 'issue.brief_posted',
       targetType: 'jira',
       targetId: issue.key,
-      details: { decisions: vetted.length, conflicts: conflicts.length },
+      details: { textHash },
     });
-    log.info('brief.posted', { issueKey: issue.key, decisions: vetted.length, conflicts: conflicts.length });
+    if (!claimed) {
+      return {
+        status: 'skipped',
+        reason: 'brief already posted for current issue text',
+        relevantDecisions: [],
+        conflicts: [],
+        openQuestions: [],
+        recommendedActions: [],
+      };
+    }
   }
 
-  return {
-    status: 'generated',
-    summary: parsed.summary,
-    relevantDecisions: vetted.map((v) => ({
-      decision: decisionView(v.decision),
-      relevance: v.relevance,
-    })),
-    conflicts,
-    openQuestions: parsed.open_questions,
-    recommendedActions: parsed.recommended_actions,
-  };
+  try {
+    const [checkOutcome, rawBrief] = await Promise.all([
+      checkChange('jira-issue', text),
+      completeJson(
+        settings.extractModel,
+        BRIEF_SYSTEM,
+        briefUser(
+          issue.key,
+          truncate(text, CONFIG.maxChangeChars),
+          candidates.map((d) => ({
+            id: d.id,
+            statement: d.statement,
+            scope: d.scope,
+            rationale: d.rationale,
+            pageTitle: d.page_title,
+          })),
+        ),
+        2500,
+      ),
+    ]);
+
+    const parsed = BriefResult.parse(rawBrief);
+    const vetted = vetBriefDecisions(parsed.relevant_decisions, candidates);
+    const conflicts = checkOutcome.findings.map((f) => ({
+      verdict: f.verdict,
+      statement: f.decision.statement,
+      explanation: f.explanation,
+    }));
+
+    if (opts.post) {
+      await addComment(
+        issue.key,
+        buildContextBriefComment({
+          issueKey: issue.key,
+          summary: parsed.summary,
+          conflicts,
+          decisions: vetted.map((v) => ({
+            statement: v.decision.statement,
+            relevance: v.relevance,
+            pageTitle: v.decision.page_title,
+            pageUrl: v.decision.page_url,
+            ownerAccountId: v.decision.owner_account_id || undefined,
+          })),
+          openQuestions: parsed.open_questions,
+          recommendedActions: parsed.recommended_actions,
+        }),
+      );
+
+      // Persist discovered conflicts/risks so they also appear in the Jira issue panel.
+      for (const f of checkOutcome.findings) {
+        await repo.claimFinding({
+          target_type: 'jira',
+          target_id: issue.key,
+          decision_id: f.decision.id,
+          decision_statement: f.decision.statement,
+          verdict: f.verdict,
+          explanation: f.explanation,
+          suggestion: f.suggestion,
+          confidence: f.confidence,
+        });
+      }
+      log.info('brief.posted', { issueKey: issue.key, decisions: vetted.length, conflicts: conflicts.length });
+    }
+
+    return {
+      status: 'generated',
+      summary: parsed.summary,
+      relevantDecisions: vetted.map((v) => ({
+        decision: decisionView(v.decision),
+        relevance: v.relevance,
+      })),
+      conflicts,
+      openQuestions: parsed.open_questions,
+      recommendedActions: parsed.recommended_actions,
+    };
+  } catch (e) {
+    if (opts.post) {
+      // Release brief claim so retries can generate and post the brief cleanly.
+      await repo.deleteAuditById(claimId);
+    }
+    throw e;
+  }
 }
