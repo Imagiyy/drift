@@ -2,7 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetUsersCache } from '../../../src/atlassian/users';
 import { buildWhyChain } from '../../../src/services/whyChain';
 import { makeDecision, makeFinding } from '../../helpers/factories';
-import { mockPrepare, mockRequestJira, mockRequestTeamworkGraph } from '../../helpers/forgeMocks';
+import {
+  mockPrepare,
+  mockRequestConfluence,
+  mockRequestJira,
+  mockRequestTeamworkGraph,
+} from '../../helpers/forgeMocks';
 
 describe('whyChain service', () => {
   beforeEach(() => {
@@ -158,5 +163,39 @@ describe('whyChain service', () => {
 
     const topicChain = await buildWhyChain('why billing kafka events');
     expect(topicChain.decisions[0]?.id).toBe('dec-kafka');
+  });
+
+  it('filters restricted Confluence space decisions when building why-chain asUser', async () => {
+    const publicDec = makeDecision({
+      id: 'dec-eng',
+      page_id: 'p-eng',
+      space_key: 'ENG',
+      statement: 'Billing publishes Kafka payment events',
+      tags: 'billing,kafka',
+    });
+    const secretDec = makeDecision({
+      id: 'dec-sec',
+      page_id: 'p-sec',
+      space_key: 'SEC',
+      statement: 'Restricted treasury Kafka secret rule',
+      tags: 'billing,kafka',
+    });
+
+    mockRequestConfluence.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ results: [{ key: 'ENG' }] }),
+    });
+    mockPrepare.mockImplementation((query = '') => {
+      const bound = {
+        execute: vi.fn(async () =>
+          query.includes('FROM decisions') ? { rows: [publicDec, secretDec] } : { rows: [] },
+        ),
+      };
+      return { bindParams: vi.fn(() => bound), execute: bound.execute };
+    });
+
+    const chain = await buildWhyChain('billing kafka', { asUser: true });
+    expect(chain.decisions.map((d) => d.id)).toEqual(['dec-eng']);
   });
 });

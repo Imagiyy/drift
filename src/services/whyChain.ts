@@ -1,3 +1,4 @@
+import { listVisibleSpaceKeysAsUser } from '../atlassian/confluence';
 import { getIssue, getIssueRemoteLinks } from '../atlassian/jira';
 import * as repo from '../db/repo';
 import { extractJiraKeys } from '../lib/keys';
@@ -46,7 +47,16 @@ export async function buildWhyChain(rawTarget: string, opts: { asUser?: boolean 
   const links: Link[] = [];
   const seenLinks = new Set<string>();
 
-  const allDecisions = await repo.listDecisions(2000, true);
+  const [allRaw, visibleSpaces] = await Promise.all([
+    repo.listDecisions(2000, true),
+    useUser ? listVisibleSpaceKeysAsUser() : Promise.resolve(undefined),
+  ]);
+  const allDecisions = visibleSpaces
+    ? allRaw.filter(
+        (d) =>
+          !d.space_key || d.page_id.startsWith('repo:') || d.source_kind === 'repo' || visibleSpaces.has(d.space_key),
+      )
+    : allRaw;
   const byDecisionId = new Map(allDecisions.map((d) => [d.id, d]));
 
   const jiraKeys = extractJiraKeys([target]);

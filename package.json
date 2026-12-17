@@ -4,8 +4,8 @@
   "description": "Drift: catches work that contradicts your team's documented decisions. Atlassian Forge app (Confluence + Jira + Rovo + MCP).",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "lint": "eslint src test scripts",
-    "format:check": "prettier --check \"src/**/*.{ts,tsx}\" \"test/**/*.ts\" \"eval/**/*.ts\" \"scripts/**/*.mjs\"",
+    "lint": "eslint src test scripts eval bitbucket/src",
+    "format:check": "prettier --check \"src/**/*.{ts,tsx}\" \"test/**/*.ts\" \"eval/**/*.ts\" \"bitbucket/src/**/*.ts\" \"scripts/**/*.mjs\"",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",

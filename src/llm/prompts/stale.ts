@@ -11,7 +11,7 @@ export function staleUser(kind: string, change: string, decisions: PromptDecisio
   const list = decisions
     .map(
       (d) =>
-        `<decision id="${d.id}" source="${d.pageTitle}">${d.statement}${d.rationale ? ` (Rationale: ${d.rationale})` : ''}</decision>`,
+        `<decision id="${d.id}" source=${JSON.stringify(d.pageTitle)}>${d.statement}${d.rationale ? ` (Rationale: ${d.rationale})` : ''}</decision>`,
     )
     .join('\n');
 

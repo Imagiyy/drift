@@ -15,7 +15,7 @@ Drift runs **100% inside Atlassian Forge** (`nodejs22.x`), storing data in Forge
                        │ Forge SQL (MySQL): pages · decisions · findings · settings ·     │
                        │                    audit · links · issue_checks                  │
                        │                                                                  │
-  Rovo Chat / Agent ──▶│ rovo:agent ("Drift") ─▶ 8 read/trigger/update actions            │
+  Rovo Chat / Agent ──▶│ rovo:agent ("Drift") ─▶ 9 actions (read/trigger/update)            │
   Claude/Cursor MCP ──▶│ rovo:mcp ("drift-mcp") ─▶ 7 read-only tools (GET)                │
   UI Kit Surfaces   ──▶│ issuePanel · byline · globalPage dashboard · adminPage settings  │
   HMAC Sync Bridge  ◀──│ webtrigger (static) "decision-bridge"                            │

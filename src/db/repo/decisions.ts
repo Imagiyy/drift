@@ -154,7 +154,6 @@ export async function markDecisionsStale(updates: Array<{ decisionId: string; re
       .bindParams(u.reason.slice(0, 1000), now, u.decisionId)
       .execute();
     if ((r.rows as { affectedRows?: number } | undefined)?.affectedRows) updated++;
-    else updated++;
   }
   return updated;
 }

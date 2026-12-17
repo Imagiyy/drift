@@ -83,14 +83,31 @@ export interface ConfluenceSpaceSummary {
   name: string;
 }
 
+/** List current Confluence spaces visible to the caller (asUser) or app, plus whether lookup succeeded. */
+export async function listSpacesWithStatus(
+  asUser = true,
+  limit = 100,
+): Promise<{ spaces: ConfluenceSpaceSummary[]; available: boolean }> {
+  try {
+    const client = asUser ? api.asUser() : api.asApp();
+    const safeLimit = Math.max(1, Math.min(250, Math.trunc(Number(limit) || 100)));
+    const res = await client.requestConfluence(route`/wiki/api/v2/spaces?limit=${String(safeLimit)}&status=current`);
+    if (!res) return { spaces: [], available: false };
+    if (!res.ok) return { spaces: [], available: true };
+    const data = (await res.json()) as { results?: Array<{ id: string; key: string; name: string }> };
+    return {
+      spaces: (data.results ?? []).map((s) => ({ id: s.id, key: s.key, name: s.name })),
+      available: true,
+    };
+  } catch {
+    return { spaces: [], available: false };
+  }
+}
+
 /** List current Confluence spaces visible to the caller (asUser) or app. */
 export async function listSpaces(asUser = true, limit = 100): Promise<ConfluenceSpaceSummary[]> {
-  const client = asUser ? api.asUser() : api.asApp();
-  const safeLimit = Math.max(1, Math.min(250, Math.trunc(Number(limit) || 100)));
-  const res = await client.requestConfluence(route`/wiki/api/v2/spaces?limit=${String(safeLimit)}&status=current`);
-  if (!res?.ok) return [];
-  const data = (await res.json()) as { results?: Array<{ id: string; key: string; name: string }> };
-  return (data.results ?? []).map((s) => ({ id: s.id, key: s.key, name: s.name }));
+  const { spaces } = await listSpacesWithStatus(asUser, limit);
+  return spaces;
 }
 
 /**

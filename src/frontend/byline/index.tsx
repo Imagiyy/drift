@@ -9,7 +9,7 @@ import ForgeReconciler, {
   Text,
   useProductContext,
 } from '@forge/react';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { BylineResponse } from '../../handlers/resolvers/byline';
 import { DecisionCard } from '../shared/components/DecisionCard';
 import { useResolver } from '../shared/hooks/useResolver';
@@ -25,6 +25,15 @@ function BylinePopupApp() {
   );
   const [queueing, setQueueing] = useState(false);
   const [notice, setNotice] = useState<string | undefined>(undefined);
+  const [actionError, setActionError] = useState<string | undefined>(undefined);
+  const pollTimers = useRef<Array<ReturnType<typeof setTimeout>>>([]);
+
+  useEffect(() => {
+    return () => {
+      for (const timer of pollTimers.current) clearTimeout(timer);
+      pollTimers.current = [];
+    };
+  }, []);
 
   if (!context || !pageId) {
     return (
@@ -38,9 +47,15 @@ function BylinePopupApp() {
   const handleReindex = async () => {
     setQueueing(true);
     setNotice(undefined);
+    setActionError(undefined);
+    for (const timer of pollTimers.current) clearTimeout(timer);
+    pollTimers.current = [];
     try {
       await invoke('reindexPage', { pageId });
-      setNotice('Re-index queued. Updates appear automatically once processed.');
+      setNotice('Re-index queued. Refreshing automatically in a few seconds...');
+      pollTimers.current = [setTimeout(() => void reload(), 4000), setTimeout(() => void reload(), 10000)];
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : String(e));
     } finally {
       setQueueing(false);
     }
@@ -48,6 +63,7 @@ function BylinePopupApp() {
 
   const decisions = data?.decisions ?? [];
   const staleCount = decisions.filter((d) => d.status === 'possibly_stale').length;
+  const visibleError = actionError ?? error;
   const ownerSummary = [
     data?.ownerName ? `Owner: ${data.ownerName}` : data?.ownerAccountId ? `Owner: ${data.ownerAccountId}` : undefined,
     data?.teamName ? `Team: ${data.teamName}` : undefined,
@@ -88,9 +104,9 @@ function BylinePopupApp() {
         </SectionMessage>
       ) : null}
 
-      {error ? (
+      {visibleError ? (
         <SectionMessage appearance="error">
-          <Text>{error}</Text>
+          <Text>{visibleError}</Text>
         </SectionMessage>
       ) : null}
 

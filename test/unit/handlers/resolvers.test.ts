@@ -254,6 +254,36 @@ describe('Dashboard and Admin Settings resolvers', () => {
     expect(dash.decisions[0]).toMatchObject({ ownerName: 'Priya Nair', openFindings: 1, dismissedFindings: 1 });
   });
 
+  it('hides Confluence-space decisions when caller can view zero Confluence spaces', async () => {
+    const confDec = makeDecision({ id: 'd-sec', page_id: 'p-sec', space_key: 'SEC' });
+    const repoDec = makeDecision({
+      id: 'd-repo',
+      page_id: 'repo:abc12345',
+      space_key: 'ws/repo',
+      source_kind: 'repo',
+    });
+
+    mockExecuteRaw
+      .mockResolvedValueOnce({ rows: [{ n: 2 }] })
+      .mockResolvedValueOnce({ rows: [{ status: 'active', n: 2 }] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] });
+    mockPrepare.mockImplementation((query = '') => {
+      const bound = {
+        execute: vi.fn(async () => (query.includes('FROM decisions') ? { rows: [confDec, repoDec] } : { rows: [] })),
+      };
+      return { bindParams: vi.fn(() => bound), execute: bound.execute };
+    });
+    mockRequestConfluence.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ results: [] }),
+    });
+
+    const dash = await getDashboardDataForUser();
+    expect(dash.decisions.map((d) => d.id)).toEqual(['d-repo']);
+  });
+
   it('queues Confluence onboarding space pages using asUser visibility', async () => {
     await expect(indexSpacesForUser({ spaceKeys: ['bad key!'] })).rejects.toThrow(/Select at least one/);
 

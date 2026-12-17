@@ -106,7 +106,7 @@ export const BridgeSyncPayload = z.object({
         decisions: z.array(
           z.object({
             statement: z.string().min(5).max(500),
-            rationale: z.string().max(500).default(''),
+            rationale: z.string().max(1000).default(''),
             scope: z.string().max(255).default(''),
             tags: z.array(z.string()).default([]),
             source_quote: z.string().min(5).max(1500),

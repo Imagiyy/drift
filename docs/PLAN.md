@@ -206,7 +206,7 @@ Each spike is time-boxed to about 1–2 hours, produces a note in `docs/spikes/S
 
 | # | Task | Acceptance |
 |---|---|---|
-| 7.1 | Unit tests for every pure module; integration tests for services with mocked Forge APIs | ✅ 28 test files · 109 tests passing (lib & services > 90% coverage; `test/integration/*`) |
+| 7.1 | Unit tests for every pure module; integration tests for services with mocked Forge APIs | ✅ 28 test files · 111 tests passing (lib & services > 90% coverage; `test/integration/*`) |
 | 7.2 | ESLint + Prettier + `forge lint` in a pre-commit hook; CI green on every PR | ✅ `.husky/pre-commit` (`core.hooksPath`) + `.github/workflows/ci.yml` |
 | 7.3 | **Security review** (Claude Code `forge-security-review` skill): authz on actions (user permissions vs `asApp`: e.g. `check-issue` must not leak issues the user can't see; use `asUser` where appropriate), prompt-injection paths, web-trigger HMAC, minimal scopes | ✅ `docs/SECURITY.md` + FSRT/OpenGrep/npm-audit + `asUser` space/index hardening |
 | 7.4 | **Cost review** (`forge-cost-optimizer` skill): invocation counts, LLM tokens per page/issue, debounce, caching | ✅ `docs/COST.md` grounded in Spike S8 measurements |

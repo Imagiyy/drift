@@ -15,7 +15,7 @@ Engineering teams invest real effort writing ADRs, API guidelines, and security 
 - **Stale-Doc Detection & Confluence Byline:** When merged PRs or completed conflicting issues diverge from a decision, Drift flags it `possibly_stale`, assigns a deduplicated Jira task to the page owner, updates the Confluence page byline (`confluence:contentBylineItem`), and clears staleness automatically when the page is updated and re-indexed.
 
 ## How We Built It
-Built natively on **Atlassian Forge** (`nodejs22.x`), Forge SQL (MySQL `v001`–`v010` append-only migrations), `@forge/events` async queues, `@forge/llm` (Claude Haiku 5.5 & Sonnet 5.5), `@forge/react` UI Kit, Teamwork Graph API (`asUser().requestTeamworkGraph`), and Vitest (28 test files, 109 tests, >91% service coverage).
+Built natively on **Atlassian Forge** (`nodejs22.x`), Forge SQL (MySQL `v001`–`v010` append-only migrations), `@forge/events` async queues, `@forge/llm` (Claude Haiku 5.5 & Sonnet 5.5), `@forge/react` UI Kit, Teamwork Graph API (`asUser().requestTeamworkGraph`), and Vitest (28 test files, 111 tests, >91% service coverage).
 
 ## Challenges & Architectural Lessons
 - **Forge Scope Isolation (Spike S2):** Forge forbids mixing Bitbucket workspace scopes with site scopes (`MANIFEST_INVALID_RULE`). We isolated Bitbucket modules cleanly in `bitbucket/` using in-repo ADRs (Option D) plus an inbound static HMAC webtrigger (`decision-bridge`), preserving **Runs on Atlassian** compliance.
@@ -24,7 +24,7 @@ Built natively on **Atlassian Forge** (`nodejs22.x`), Forge SQL (MySQL `v001`–
 ## Bonus Tracks Claimed & Evidence
 | Bonus Track | Evidence in Repository |
 |---|---|
-| **Rovo Agent** | `rovo:agent` (`drift-agent`) in `manifest.yml`, `prompts/agent.md`, 8 actions in `src/handlers/actions/*` |
+| **Rovo Agent** | `rovo:agent` (`drift-agent`) in `manifest.yml`, `prompts/agent.md`, 9 actions in `src/handlers/actions/*` |
 | **Assignable Agent** | `avi:jira:assigned:issue` trigger in `src/handlers/triggers/jira.ts`, `brief` consumer & `context-brief` action |
 | **MCP Server** | `rovo:mcp` (`drift-mcp`) in `manifest.yml`, `get-context` & 6 read-only tools, `docs/CODING_AGENTS.md` |
 | **Teamwork Graph API** | `src/atlassian/teamworkGraph.ts`, `src/services/ownership.ts`, `src/services/whyChain.ts`, `v006_links` & `v010_pages_team`, `docs/spikes/S5.md` |

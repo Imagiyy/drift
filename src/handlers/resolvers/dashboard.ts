@@ -1,5 +1,5 @@
 import Resolver from '@forge/resolver';
-import { type ConfluenceSpaceSummary, listSpacePageIds, listSpaces } from '../../atlassian/confluence';
+import { type ConfluenceSpaceSummary, listSpacePageIds, listSpacesWithStatus } from '../../atlassian/confluence';
 import { getUserProfile } from '../../atlassian/users';
 import * as repo from '../../db/repo';
 import type { DashboardMetrics } from '../../db/repo';
@@ -37,24 +37,24 @@ export interface DashboardData {
 }
 
 export async function getDashboardDataForUser(): Promise<DashboardData> {
-  const [metrics, rawDecisions, visibleSpaces, settings] = await Promise.all([
+  const [metrics, rawDecisions, spaceResult, settings] = await Promise.all([
     repo.dashboardMetrics(),
     repo.listDecisions(500, true),
-    listSpaces(true, 100),
+    listSpacesWithStatus(true, 100),
     getSettings(),
   ]);
 
+  const visibleSpaces = spaceResult.spaces;
   const visibleSpaceKeys = new Set(visibleSpaces.map((s) => s.key));
-  const filteredDecisions =
-    visibleSpaceKeys.size > 0
-      ? rawDecisions.filter(
-          (d) =>
-            !d.space_key ||
-            d.page_id.startsWith('repo:') ||
-            d.source_kind === 'repo' ||
-            visibleSpaceKeys.has(d.space_key),
-        )
-      : rawDecisions;
+  const filteredDecisions = spaceResult.available
+    ? rawDecisions.filter(
+        (d) =>
+          !d.space_key ||
+          d.page_id.startsWith('repo:') ||
+          d.source_kind === 'repo' ||
+          visibleSpaceKeys.has(d.space_key),
+      )
+    : rawDecisions;
 
   const ownerNames = new Map<string, string | undefined>();
   const uniqueOwners = Array.from(new Set(filteredDecisions.map((d) => d.owner_account_id).filter(Boolean))).slice(

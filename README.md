@@ -18,7 +18,7 @@ Drift is built on Atlassian Forge and uses Atlassian-hosted LLMs, so no data lea
 |---|---|
 | Decision extraction from Confluence (grounded, verbatim-quote verified) | ✅ built |
 | Jira issue checks with cited comments | ✅ built |
-| Rovo agent "Drift" + 8 actions | ✅ built (`prompts/agent.md`, 8 Rovo actions incl. `explain-why`, `get-context`, `context-brief`) |
+| Rovo agent "Drift" + 9 actions | ✅ built (`prompts/agent.md`, 9 Rovo actions incl. `explain-why`, `get-context`, `context-brief`) |
 | MCP tools for coding agents (`rovo:mcp`) | ✅ built (`find-decisions`, `check-change`, `check-issue`, `context-brief`, `explain-why`, `get-context`, `drift-status`) |
 | Dismiss / resolve findings, with dismissed decisions down-weighted | ✅ built (Rovo + Jira issue panel) |
 | Evaluation harness (precision/recall on a golden set) | 🟡 pipeline test built (15 pages · 25 issues; live LLM eval pending) |
@@ -54,14 +54,17 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the full architecture, [`
 manifest.yml            Forge modules: llm, sql, triggers, consumers, rovo:agent, actions, rovo:mcp
 prompts/agent.md        Rovo agent instructions
 src/index.ts            Function entry points
-src/handlers/           Triggers + consumers (events.ts), Rovo/MCP actions (actions.ts)
-src/services/           indexer (pages → decisions), checker (change → findings), issues (Jira flow)
+src/handlers/           Triggers, consumers, Rovo/MCP actions, UI resolvers, webtrigger, scheduled
+src/services/           indexer, checker, issues, pullRequests, bridge, brief, ownership, staleness, whyChain, settings, supersession
 src/llm/                Forge LLM client, prompts, zod schemas
 src/db/                 Forge SQL schema/migrations and repository
-src/atlassian/          Confluence + Jira REST wrappers
-src/lib/                Pure helpers: text conversion, JSON extraction, BM25, ADF builder
-test/                   Vitest unit tests (no Forge runtime needed)
-scripts/seed/           Seeds a dev site with the "Lumen Pay" demo data
+src/atlassian/          Confluence, Jira, Bitbucket, Teamwork Graph, and user REST wrappers
+src/lib/                Pure helpers: text conversion, JSON extraction, BM25, diff reducer, HMAC, ADF/Markdown builders
+src/frontend/           UI Kit panels, byline popup, decision registry dashboard, admin settings
+bitbucket/              Companion Bitbucket Forge app (S2 scope isolation + Option D ADR bridge)
+test/                   Vitest unit & integration tests (offline, mocked Forge SDKs)
+eval/                   Evaluation golden set & offline pipeline regression harness
+scripts/seed/           Seeds or resets a dev site with the "Lumen Pay" demo data
 ```
 
 ## Setup
@@ -95,7 +98,8 @@ scripts/seed/           Seeds a dev site with the "Lumen Pay" demo data
 ## Development
 
 ```bash
-npm run check      # typecheck + unit tests
+npm run check      # typecheck + eslint + vitest
+npm run format:check # prettier formatting check
 forge tunnel       # live-reload against your dev site
 forge logs -n 50   # structured JSON logs (grep for "event":"index.page" etc.)
 ```
