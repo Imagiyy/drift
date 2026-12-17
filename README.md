@@ -22,12 +22,12 @@ Drift is built on Atlassian Forge and uses Atlassian-hosted LLMs, so no data lea
 | MCP tools for coding agents (`rovo:mcp`) | ✅ built (`find-decisions`, `check-change`, `check-issue`, `context-brief`, `get-context`, `drift-status`) |
 | Dismiss / resolve findings, with dismissed decisions down-weighted | ✅ built (Rovo + Jira issue panel) |
 | Evaluation harness (precision/recall on a golden set) | 🟡 pipeline test built (15 pages · 25 issues; live LLM eval pending) |
-| Jira issue panel, re-check, comment modes | ✅ panel & re-check built · comment mode backend only (UI in Phase 6) |
+| Jira issue panel, re-check, comment modes | ✅ built (`jira:issuePanel`, re-check polling, `jira:adminPage` comment mode & settings UI) |
 | Assignable agent: context brief on assignment | 🟡 built (`context-brief` + trigger); Spike S4 live check pending |
 | Bitbucket PR checks, PR comments, merge check | 🟡 PR check flow, diff reducer, Option D bridge, `bitbucket/` companion app & seed built; live Bitbucket install pending |
 | Teamwork Graph ownership and the why-chain | ✅ built (`ownership.ts`, `whyChain.ts`, `explain-why`, `links` cache + REST fallback) |
 | Stale-doc detection + owner tasks + Confluence byline | ✅ built (`staleness.ts`, `byline` UI Kit, `dailyMaintenance`, re-index clears `possibly_stale`) |
-| Decision registry dashboard, settings, onboarding | 🔜 Phase 6 |
+| Decision registry dashboard, settings, onboarding | ✅ built (`confluence:globalPage` dashboard + KPIs + table + onboarding, `jira:adminPage` settings) |
 | Security/cost review, Marketplace listing | 🔜 Phases 7–8 |
 
 The full plan is in [`docs/PLAN.md`](docs/PLAN.md).

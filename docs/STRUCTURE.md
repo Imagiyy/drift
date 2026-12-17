@@ -155,8 +155,8 @@ drift/
 │   │   ├── resolvers/                     ✅      @forge/resolver backends for UI Kit frontends
 │   │   │   ├── issuePanel.ts                      list/dismiss/resolve/recheck                         [P3·B]
 │   │   │   ├── byline.ts                          page decisions + health                              [P5·D]
-│   │   │   ├── dashboard.ts                       registry table + KPIs                                [P6·E]
-│   │   │   └── settings.ts                        read/write settings (admin only)                     [P6·E]
+│   │   │   ├── dashboard.ts               ✅      registry table + KPIs + space picker                 [P6·E]
+│   │   │   └── settings.ts                ✅      read/write settings (admin only)                     [P6·E]
 │   │   ├── webtriggers/                   ✅
 │   │   │   └── decisionBridge.ts                  HMAC-verified static bridge sync for Bitbucket        [P4·C]
 │   │   └── scheduled/                     ✅
@@ -169,19 +169,19 @@ drift/
 │       │   │   ├── DecisionCard.tsx       ✅                                                           [P5·D]
 │       │   │   ├── ConfidenceBadge.tsx                                                                 [P3·B]
 │       │   │   ├── StatusLozenge.tsx      ✅      active / possibly stale / superseded                [P5·D]
-│       │   │   └── EmptyState.tsx                                                                      [P6·E]
+│       │   │   └── EmptyState.tsx         ✅      onboarding empty-state wrapper                     [P6·E]
 │       │   └── hooks/
 │       │       └── useResolver.ts                 invoke() wrapper with loading/error state            [P3·B]
 │       ├── issue-panel/
 │       │   └── index.tsx                          Jira issue panel                                     [P3·B]
 │       ├── byline/
-│       │   └── index.tsx                          Confluence byline popup                              [P5·D]
+│       │   └── index.tsx                  ✅      Confluence byline popup                              [P5·D]
 │       ├── dashboard/
-│       │   ├── index.tsx                          decision registry page                               [P6·E]
-│       │   ├── KpiTiles.tsx
-│       │   └── DecisionTable.tsx
+│       │   ├── index.tsx                  ✅      decision registry page + onboarding                  [P6·E]
+│       │   ├── KpiTiles.tsx               ✅
+│       │   └── DecisionTable.tsx          ✅
 │       └── settings/
-│           └── index.tsx                          admin settings + onboarding wizard                   [P6·E]
+│           └── index.tsx                  ✅      admin settings page                                  [P6·E]
 │
 ├── test/                                          Mirrors src/. Vitest. No Forge runtime needed.
 │   ├── setup.ts                           ✅      global vi.mock for @forge/* modules                  [P2.0·I]

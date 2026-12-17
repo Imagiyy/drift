@@ -156,7 +156,7 @@ Each spike is time-boxed to about 1–2 hours, produces a note in `docs/spikes/S
 |---|---|---|
 | 3.1 | **Jira issue panel** (UI Kit, `jira:issuePanel`): list findings with the decision, quote, link, confidence, and **Dismiss / Resolve** buttons | ✅ Built |
 | 3.2 | "Re-check now" button on the panel | ✅ Built (auto-polls after queue) |
-| 3.3 | Comment mode setting: `comment` (default) / `panel-only` for noise-sensitive teams | ✅ Backend only (admin UI in Phase 6) |
+| 3.3 | Comment mode setting: `comment` (default) / `panel-only` for noise-sensitive teams | ✅ Backend + Settings UI (`jira:adminPage`) |
 | 3.4 | **Assignable agent**: context brief on assignment + `context-brief` action | 🟡 Built; needs Spike S4 live verification on Work-item surface |
 | 3.5 | Transition hook: when an issue with an open *conflict* finding moves to Done, ask in a comment whether the decision should be updated (feeds C8) | ✅ Built |
 | 3.6 | Rovo agent prompt v2: covers the brief, why-chain and dismissal flows; conversation starters updated | ✅ Built |
@@ -195,10 +195,10 @@ Each spike is time-boxed to about 1–2 hours, produces a note in `docs/spikes/S
 
 | # | Task | Acceptance |
 |---|---|---|
-| 6.1 | **Decision registry dashboard** (`confluence:globalPage` or `jira:adminPage`, UI Kit): searchable table of decisions with source, owner, status, findings count; KPI tiles (decisions, open conflicts, stale, dismissal rate) | Loads in < 2 s on the seed data |
-| 6.2 | Settings page: watched spaces, thresholds, comment mode, model choice | Persisted; respected |
-| 6.3 | First-run onboarding: empty state → "Pick spaces to index" → progress → done | A fresh install reaches first value in < 3 min |
-| 6.4 | App icon, agent icon, consistent naming/copy | Done |
+| 6.1 | **Decision registry dashboard** (`confluence:globalPage` or `jira:adminPage`, UI Kit): searchable table of decisions with source, owner, status, findings count; KPI tiles (decisions, open conflicts, stale, dismissal rate) | ✅ `confluence:globalPage` (`dashboard` UI Kit + KPIs + `DynamicTable`) |
+| 6.2 | Settings page: watched spaces, thresholds, comment mode, model choice | ✅ `jira:adminPage` (`settings` UI Kit + admin authz + audit) |
+| 6.3 | First-run onboarding: empty state → "Pick spaces to index" → progress → done | ✅ `DriftEmptyState` + space picker + progress polling |
+| 6.4 | App icon, agent icon, consistent naming/copy | ✅ `static/icons/drift*.svg` + consistent manifest/UI copy |
 
 ---
 

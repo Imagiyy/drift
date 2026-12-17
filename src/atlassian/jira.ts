@@ -99,6 +99,18 @@ export async function createIssueTask(input: {
   return (await res.json()) as { id: string; key: string };
 }
 
+/** Check whether the invoking user holds global Jira ADMINISTER permission (`asUser()`). */
+export async function isJiraAdminAsUser(): Promise<boolean> {
+  const res = await api.asUser().requestJira(route`/rest/api/3/mypermissions?permissions=ADMINISTER`);
+  if (!res.ok) return false;
+  const json = (await res.json()) as {
+    permissions?: {
+      ADMINISTER?: { havePermission?: boolean };
+    };
+  };
+  return Boolean(json.permissions?.ADMINISTER?.havePermission);
+}
+
 export function issueText(issue: JiraIssue): string {
   return [
     `${issue.issueType}: ${issue.summary}`,

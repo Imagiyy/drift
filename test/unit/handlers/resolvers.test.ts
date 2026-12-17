@@ -1,13 +1,22 @@
 import { describe, expect, it, vi } from 'vitest';
+import { resetUsersCache } from '../../../src/atlassian/users';
 import { listBylineDecisionsForUser, triggerPageReindexForUser } from '../../../src/handlers/resolvers/byline';
+import { getDashboardDataForUser, indexSpacesForUser } from '../../../src/handlers/resolvers/dashboard';
 import {
   listIssueFindingsForUser,
   triggerRecheckForUser,
   updateFindingStatusForUser,
 } from '../../../src/handlers/resolvers/issuePanel';
+import {
+  getAdminSettingsForUser,
+  indexSpaceFromAdmin,
+  saveAdminSettingsForUser,
+} from '../../../src/handlers/resolvers/settings';
 import { dailyMaintenance } from '../../../src/handlers/scheduled/maintenance';
+import { resetSettingsCache } from '../../../src/services/settings';
 import { makeDecision, makeFinding } from '../../helpers/factories';
 import {
+  mockExecuteRaw,
   mockPrepare,
   mockRequestConfluence,
   mockRequestJira,
@@ -171,5 +180,161 @@ describe('Confluence byline resolver and daily maintenance', () => {
 
     const res = await dailyMaintenance();
     expect(res).toEqual({ prunedLinks: 2, refreshedPages: 0, staleTasksCreated: 0 });
+  });
+});
+
+describe('Dashboard and Admin Settings resolvers', () => {
+  it('filters dashboard decisions by visible Confluence spaces and returns KPI metrics', async () => {
+    resetUsersCache();
+    resetSettingsCache();
+
+    const visibleDec = makeDecision({
+      id: 'd-eng',
+      page_id: 'p-1',
+      space_key: 'ENG',
+      owner_account_id: 'acc-1',
+      status: 'active',
+    });
+    const secretDec = makeDecision({
+      id: 'd-sec',
+      page_id: 'p-secret',
+      space_key: 'SEC',
+      owner_account_id: 'acc-2',
+      status: 'possibly_stale',
+    });
+
+    mockExecuteRaw
+      .mockResolvedValueOnce({ rows: [{ n: 2 }] })
+      .mockResolvedValueOnce({
+        rows: [
+          { status: 'active', n: 1 },
+          { status: 'possibly_stale', n: 1 },
+        ],
+      })
+      .mockResolvedValueOnce({
+        rows: [
+          { status: 'open', verdict: 'conflict', n: 1 },
+          { status: 'dismissed', verdict: 'risk', n: 1 },
+        ],
+      })
+      .mockResolvedValueOnce({
+        rows: [
+          { decision_id: 'd-eng', status: 'open', n: 1 },
+          { decision_id: 'd-eng', status: 'dismissed', n: 1 },
+        ],
+      });
+
+    mockPrepare.mockImplementation((query = '') => {
+      const bound = {
+        execute: vi.fn(async () => {
+          if (query.includes('FROM decisions')) return { rows: [visibleDec, secretDec] };
+          return { rows: [] };
+        }),
+      };
+      return { bindParams: vi.fn(() => bound), execute: bound.execute };
+    });
+
+    mockRequestConfluence.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ results: [{ id: 'sp-1', key: 'ENG', name: 'Engineering' }] }),
+    });
+    mockRequestJira.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ accountId: 'acc-1', displayName: 'Priya Nair' }),
+    });
+
+    const dash = await getDashboardDataForUser();
+    expect(dash.metrics.activeDecisions).toBe(1);
+    expect(dash.metrics.staleDecisions).toBe(1);
+    expect(dash.metrics.openConflicts).toBe(1);
+    expect(dash.metrics.dismissalRate).toBe(0.5);
+    expect(dash.decisions.map((d) => d.id)).toEqual(['d-eng']);
+    expect(dash.decisions[0]).toMatchObject({ ownerName: 'Priya Nair', openFindings: 1, dismissedFindings: 1 });
+  });
+
+  it('queues Confluence onboarding space pages using asUser visibility', async () => {
+    await expect(indexSpacesForUser({ spaceKeys: ['bad key!'] })).rejects.toThrow(/Select at least one/);
+
+    mockRequestConfluence
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ results: [{ id: 'sp-1' }] }) })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ results: [{ id: 'p-10' }, { id: 'p-11' }] }),
+      });
+
+    const res = await indexSpacesForUser({ spaceKeys: ['ENG'] });
+    expect(res).toEqual({ queuedPages: 2, spaces: ['ENG'] });
+    expect(queuePushes[0]?.queueKey).toBe('drift-index');
+  });
+
+  it('enforces Jira ADMINISTER check and validates/persists settings updates', async () => {
+    resetSettingsCache();
+    mockRequestJira.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ permissions: { ADMINISTER: { havePermission: false } } }),
+    });
+    await expect(getAdminSettingsForUser()).rejects.toThrow(/Only Jira administrators/);
+
+    mockRequestJira.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ permissions: { ADMINISTER: { havePermission: true } } }),
+    });
+    mockRequestConfluence.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ results: [{ id: 'sp-1', key: 'ENG', name: 'Engineering' }] }),
+    });
+    mockExecuteRaw
+      .mockResolvedValueOnce({ rows: [{ n: 7 }] })
+      .mockResolvedValueOnce({ rows: [{ n: 26 }] })
+      .mockResolvedValueOnce({ rows: [{ n: 2 }] });
+
+    const boundCalls: unknown[][] = [];
+    mockPrepare.mockImplementation(() => {
+      const bound = { execute: vi.fn(async () => ({ rows: [] })) };
+      return {
+        bindParams: vi.fn((...args: unknown[]) => {
+          boundCalls.push(args);
+          return bound;
+        }),
+        execute: bound.execute,
+      };
+    });
+
+    const adminData = await getAdminSettingsForUser();
+    expect(adminData.stats).toEqual({ pages: 7, decisions: 26, openFindings: 2 });
+
+    await expect(saveAdminSettingsForUser({ minFindingConfidence: 1.5 }, { accountId: 'admin-1' })).rejects.toThrow(
+      /between 0.10 and 0.99/,
+    );
+    await expect(
+      saveAdminSettingsForUser({ extractModel: 'gpt-not-allowed' }, { accountId: 'admin-1' }),
+    ).rejects.toThrow(/Unsupported extract model/);
+
+    const saved = await saveAdminSettingsForUser(
+      {
+        watchedSpaces: ['ENG'],
+        commentMode: 'panel-only',
+        minFindingConfidence: 0.8,
+        extractModel: 'claude-haiku-5-5',
+        checkModel: 'claude-sonnet-5-5',
+      },
+      { accountId: 'admin-1' },
+    );
+    expect(saved.commentMode).toBe('panel-only');
+    expect(saved.watchedSpaces).toEqual(['ENG']);
+    expect(saved.minFindingConfidence).toBe(0.8);
+    expect(boundCalls.some((args) => args.includes('settings.updated') && args.includes('admin-1'))).toBe(true);
+
+    mockRequestConfluence
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ results: [{ id: 'sp-1' }] }) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ results: [{ id: 'p-1' }] }) });
+    const indexed = await indexSpaceFromAdmin({ spaceKey: 'ENG' });
+    expect(indexed).toEqual({ queuedPages: 1, spaceKey: 'ENG' });
   });
 });

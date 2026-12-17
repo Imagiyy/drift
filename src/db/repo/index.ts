@@ -15,6 +15,7 @@ export { linkIdFor, upsertLink, listLinksForEntity, pruneExpiredLinks, type Link
 export {
   findingIdFor,
   stats,
+  dashboardMetrics,
   reportedDecisionIds,
   dismissalCounts,
   insertFinding,
@@ -26,6 +27,7 @@ export {
   setFindingStatus,
   getIssueCheckHash,
   upsertIssueCheckHash,
+  type DashboardMetrics,
   type FindingRow,
 } from './findings';
 export { getSettingsRow, upsertSettingsRow, type SettingsRow } from './settings';

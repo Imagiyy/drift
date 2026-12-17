@@ -8,6 +8,10 @@ export interface ResolverState<T> {
   reload: () => Promise<void>;
 }
 
+export async function callResolver<T>(functionKey: string, payload?: Record<string, unknown>): Promise<T> {
+  return (await invoke<T>(functionKey, payload)) as T;
+}
+
 export function useResolver<T>(
   functionKey: string,
   payload?: Record<string, unknown>,
@@ -24,7 +28,7 @@ export function useResolver<T>(
     setError(undefined);
     try {
       const parsed = JSON.parse(serializedPayload) as Record<string, unknown>;
-      const result = (await invoke<T>(functionKey, parsed)) as T;
+      const result = await callResolver<T>(functionKey, parsed);
       setData(result);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));

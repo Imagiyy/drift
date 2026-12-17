@@ -17,6 +17,7 @@ export function makeDecision(
     confidence: overrides.confidence ?? 0.9,
     page_title: overrides.page_title ?? 'Architecture',
     page_url: overrides.page_url ?? 'https://x.atlassian.net/wiki/p1',
+    space_key: overrides.space_key,
     owner_account_id: overrides.owner_account_id ?? '',
     status: overrides.status,
     stale_reason: overrides.stale_reason,

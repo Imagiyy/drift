@@ -39,6 +39,7 @@ export interface DecisionRow {
 export interface DecisionWithSource extends DecisionRow {
   page_title: string;
   page_url: string;
+  space_key?: string;
   owner_account_id: string;
   team_id?: string;
   owner_team_name?: string;

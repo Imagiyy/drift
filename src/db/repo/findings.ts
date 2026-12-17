@@ -24,6 +24,87 @@ export async function stats(): Promise<{ pages: number; decisions: number; openF
   };
 }
 
+export interface DashboardMetrics {
+  pages: number;
+  activeDecisions: number;
+  staleDecisions: number;
+  supersededDecisions: number;
+  openFindings: number;
+  openConflicts: number;
+  dismissedFindings: number;
+  resolvedFindings: number;
+  totalFindings: number;
+  dismissalRate: number;
+  findingsByDecision: Record<string, { open: number; dismissed: number; resolved: number }>;
+}
+
+export async function dashboardMetrics(): Promise<DashboardMetrics> {
+  await ensureSchema();
+  const [p, dStatuses, fStatuses, fByDec] = await Promise.all([
+    sql.executeRaw<{ n: number }>('SELECT COUNT(*) AS n FROM pages'),
+    sql.executeRaw<{ status: string; n: number }>('SELECT status, COUNT(*) AS n FROM decisions GROUP BY status'),
+    sql.executeRaw<{ status: string; verdict: string; n: number }>(
+      'SELECT status, verdict, COUNT(*) AS n FROM findings GROUP BY status, verdict',
+    ),
+    sql.executeRaw<{ decision_id: string; status: string; n: number }>(
+      'SELECT decision_id, status, COUNT(*) AS n FROM findings GROUP BY decision_id, status',
+    ),
+  ]);
+
+  let activeDecisions = 0;
+  let staleDecisions = 0;
+  let supersededDecisions = 0;
+  for (const row of dStatuses.rows) {
+    const n = Number(row.n ?? 0);
+    if (row.status === 'possibly_stale') staleDecisions += n;
+    else if (row.status === 'superseded') supersededDecisions += n;
+    else activeDecisions += n;
+  }
+
+  let openFindings = 0;
+  let openConflicts = 0;
+  let dismissedFindings = 0;
+  let resolvedFindings = 0;
+  for (const row of fStatuses.rows) {
+    const n = Number(row.n ?? 0);
+    if (row.status === 'open') {
+      openFindings += n;
+      if (row.verdict === 'conflict') openConflicts += n;
+    } else if (row.status === 'dismissed') {
+      dismissedFindings += n;
+    } else if (row.status === 'resolved') {
+      resolvedFindings += n;
+    }
+  }
+
+  const findingsByDecision: Record<string, { open: number; dismissed: number; resolved: number }> = {};
+  for (const row of fByDec.rows) {
+    const n = Number(row.n ?? 0);
+    const cur = findingsByDecision[row.decision_id] ?? { open: 0, dismissed: 0, resolved: 0 };
+    if (row.status === 'dismissed') cur.dismissed += n;
+    else if (row.status === 'resolved') cur.resolved += n;
+    else cur.open += n;
+    findingsByDecision[row.decision_id] = cur;
+  }
+
+  const totalFindings = openFindings + dismissedFindings + resolvedFindings;
+  const dismissalRate = totalFindings > 0 ? Number((dismissedFindings / totalFindings).toFixed(3)) : 0;
+
+  return {
+    pages: Number(p.rows[0]?.n ?? 0),
+    activeDecisions,
+    staleDecisions,
+    supersededDecisions,
+    openFindings,
+    openConflicts,
+    dismissedFindings,
+    resolvedFindings,
+    totalFindings,
+    dismissalRate,
+    findingsByDecision,
+  };
+}
+
 /** Decision ids already reported (or dismissed) for a target, so we never nag twice. */
 export async function reportedDecisionIds(targetType: string, targetId: string): Promise<Set<string>> {
   await ensureSchema();

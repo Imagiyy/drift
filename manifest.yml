@@ -79,7 +79,7 @@ modules:
             contentType: application/json
             body: '{"error":"bad_request"}'
 
-  # ── Jira issue panel (UI Kit) ──
+  # ── Jira issue panel & admin settings (UI Kit) ──
   jira:issuePanel:
     - key: drift-issue-panel
       resource: issue-panel-ui
@@ -88,6 +88,25 @@ modules:
       render: native
       title: Drift
       icon: resource:icons;drift.svg
+
+  jira:adminPage:
+    - key: drift-settings
+      resource: settings-ui
+      resolver:
+        function: settings-resolver
+      render: native
+      title: Drift Settings
+      useAsConfig: true
+
+  confluence:globalPage:
+    - key: drift-dashboard
+      resource: dashboard-ui
+      resolver:
+        function: dashboard-resolver
+      render: native
+      title: Drift Decisions
+      icon: resource:icons;drift.svg
+      route: dashboard
 
   # ── Confluence byline (decision summary & stale badge) ──
   confluence:contentBylineItem:
@@ -320,6 +339,10 @@ modules:
       timeoutSeconds: 300
     - key: byline-resolver
       handler: index.bylineResolver
+    - key: dashboard-resolver
+      handler: index.dashboardResolver
+    - key: settings-resolver
+      handler: index.settingsResolver
     - key: explain-why-fn
       handler: index.explainWhy
 
@@ -332,6 +355,10 @@ resources:
     path: src/frontend/issue-panel/index.tsx
   - key: byline-ui
     path: src/frontend/byline/index.tsx
+  - key: dashboard-ui
+    path: src/frontend/dashboard/index.tsx
+  - key: settings-ui
+    path: src/frontend/settings/index.tsx
 
 permissions:
   scopes:

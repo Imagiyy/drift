@@ -116,8 +116,8 @@ export async function replacePageDecisions(
 }
 
 const DECISION_WITH_SOURCE = `
-  SELECT d.*, p.title AS page_title, p.url AS page_url, p.owner_account_id AS owner_account_id,
-    p.team_id AS team_id, p.owner_team_name AS owner_team_name
+  SELECT d.*, p.title AS page_title, p.url AS page_url, p.space_key AS space_key,
+    p.owner_account_id AS owner_account_id, p.team_id AS team_id, p.owner_team_name AS owner_team_name
   FROM decisions d JOIN pages p ON p.page_id = d.page_id`;
 
 /** Active (and optionally superseded) decisions; small enough to rank in memory (see lib/rank.ts). */

@@ -23,5 +23,7 @@ export { getContext } from './handlers/actions/getContext';
 
 export { issuePanelResolver } from './handlers/resolvers/issuePanel';
 export { bylineResolver } from './handlers/resolvers/byline';
+export { dashboardResolver } from './handlers/resolvers/dashboard';
+export { settingsResolver } from './handlers/resolvers/settings';
 export { decisionBridge } from './handlers/webtriggers/decisionBridge';
 export { dailyMaintenance } from './handlers/scheduled/maintenance';

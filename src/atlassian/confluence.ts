@@ -62,23 +62,40 @@ export async function getPage(pageId: string): Promise<ConfluencePage | undefine
 }
 
 /** All current page ids in a space (follows cursor pagination). */
-export async function listSpacePageIds(spaceKey: string, max = 1000): Promise<string[]> {
-  const sres = await api.asApp().requestConfluence(route`/wiki/api/v2/spaces?keys=${spaceKey}`);
+export async function listSpacePageIds(spaceKey: string, max = 1000, asUser = false): Promise<string[]> {
+  const client = asUser ? api.asUser() : api.asApp();
+  const sres = await client.requestConfluence(route`/wiki/api/v2/spaces?keys=${spaceKey}`);
   const spaces = await getJson<{ results: Array<{ id: string }> }>(sres, `space ${spaceKey}`);
   const spaceId = spaces.results[0]?.id;
   if (!spaceId) throw new Error(`Space "${spaceKey}" not found or not visible to Drift`);
 
   const ids: string[] = [];
-  let res = await api.asApp().requestConfluence(route`/wiki/api/v2/spaces/${spaceId}/pages?limit=250&status=current`);
+  let res = await client.requestConfluence(route`/wiki/api/v2/spaces/${spaceId}/pages?limit=250&status=current`);
   for (;;) {
     const page: { results: Array<{ id: string }>; _links?: { next?: string } } = await getJson(res, 'page list');
     ids.push(...page.results.map((r) => r.id));
     const next = page._links?.next;
     if (!next || ids.length >= max) break;
     // `next` is an Atlassian-issued relative URL, safe to follow as-is.
-    res = await api.asApp().requestConfluence(assumeTrustedRoute(next));
+    res = await client.requestConfluence(assumeTrustedRoute(next));
   }
   return ids.slice(0, max);
+}
+
+export interface ConfluenceSpaceSummary {
+  id: string;
+  key: string;
+  name: string;
+}
+
+/** List current Confluence spaces visible to the caller (asUser) or app. */
+export async function listSpaces(asUser = true, limit = 100): Promise<ConfluenceSpaceSummary[]> {
+  const client = asUser ? api.asUser() : api.asApp();
+  const safeLimit = Math.max(1, Math.min(250, Math.trunc(Number(limit) || 100)));
+  const res = await client.requestConfluence(route`/wiki/api/v2/spaces?limit=${String(safeLimit)}&status=current`);
+  if (!res.ok) return [];
+  const data = (await res.json()) as { results?: Array<{ id: string; key: string; name: string }> };
+  return (data.results ?? []).map((s) => ({ id: s.id, key: s.key, name: s.name }));
 }
 
 /** Verify whether the invoking user can view a Confluence page (`asUser()`). */
