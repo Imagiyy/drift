@@ -22,14 +22,9 @@ async function getJson<T>(res: HttpResponse, what: string): Promise<T> {
   return (await res.json()) as T;
 }
 
-const spaceKeyCache = new Map<string, string>();
-
 async function spaceKeyFor(spaceId: string): Promise<string> {
-  const cached = spaceKeyCache.get(spaceId);
-  if (cached) return cached;
   const res = await api.asApp().requestConfluence(route`/wiki/api/v2/spaces/${spaceId}`);
   const space = await getJson<{ key: string }>(res, `space ${spaceId}`);
-  spaceKeyCache.set(spaceId, space.key);
   return space.key;
 }
 
@@ -93,9 +88,28 @@ export async function listSpaces(asUser = true, limit = 100): Promise<Confluence
   const client = asUser ? api.asUser() : api.asApp();
   const safeLimit = Math.max(1, Math.min(250, Math.trunc(Number(limit) || 100)));
   const res = await client.requestConfluence(route`/wiki/api/v2/spaces?limit=${String(safeLimit)}&status=current`);
-  if (!res.ok) return [];
+  if (!res?.ok) return [];
   const data = (await res.json()) as { results?: Array<{ id: string; key: string; name: string }> };
   return (data.results ?? []).map((s) => ({ id: s.id, key: s.key, name: s.name }));
+}
+
+/**
+ * Resolve space keys visible to the current user (`asUser()`).
+ * Returns `undefined` when Confluence REST is unavailable in the caller context.
+ */
+export async function listVisibleSpaceKeysAsUser(limit = 250): Promise<Set<string> | undefined> {
+  try {
+    const safeLimit = Math.max(1, Math.min(250, Math.trunc(Number(limit) || 250)));
+    const res = await api
+      .asUser()
+      .requestConfluence(route`/wiki/api/v2/spaces?limit=${String(safeLimit)}&status=current`);
+    if (!res) return undefined;
+    if (!res.ok) return new Set();
+    const data = (await res.json()) as { results?: Array<{ key: string }> };
+    return new Set((data.results ?? []).map((s) => s.key));
+  } catch {
+    return undefined;
+  }
 }
 
 /** Verify whether the invoking user can view a Confluence page (`asUser()`). */

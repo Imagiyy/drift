@@ -13,7 +13,8 @@
     "eval": "node --experimental-strip-types eval/run.ts",
     "seed": "node scripts/seed/index.mjs",
     "deploy": "npm run check && forge deploy",
-    "logs": "forge logs"
+    "logs": "forge logs",
+    "prepare": "git config core.hooksPath .husky || true"
   },
   "license": "MIT",
   "dependencies": {

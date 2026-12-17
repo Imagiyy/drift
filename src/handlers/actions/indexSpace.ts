@@ -7,7 +7,8 @@ export const indexSpace = (payload: ActionPayload) =>
   safely('indexSpace', async () => {
     const spaceKey = str(payload.spaceKey, 255);
     if (!spaceKey) return { error: 'Provide a Confluence space key.' };
-    const ids = await listSpacePageIds(spaceKey);
+    // Enforce user permissions via asUser() so Rovo callers cannot trigger indexing on restricted spaces.
+    const ids = await listSpacePageIds(spaceKey, 1000, true);
     await enqueuePages(ids);
     return {
       spaceKey,

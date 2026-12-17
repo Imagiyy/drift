@@ -1,3 +1,4 @@
+import { listVisibleSpaceKeysAsUser } from '../../atlassian/confluence';
 import { getIssue } from '../../atlassian/jira';
 import * as repo from '../../db/repo';
 import { extractJiraKeys } from '../../lib/keys';
@@ -30,7 +31,14 @@ export const getContext = (payload: ActionPayload) =>
     }
 
     const queryTokens = target.replace(/[/\\._-]+/g, ' ').trim();
-    const allDecisions = await repo.listDecisions();
+    const [allRaw, visibleSpaces] = await Promise.all([repo.listDecisions(), listVisibleSpaceKeysAsUser()]);
+    const allDecisions = visibleSpaces
+      ? allRaw.filter(
+          (d) =>
+            !d.space_key || d.page_id.startsWith('repo:') || d.source_kind === 'repo' || visibleSpaces.has(d.space_key),
+        )
+      : allRaw;
+
     if (allDecisions.length === 0) {
       return {
         target,

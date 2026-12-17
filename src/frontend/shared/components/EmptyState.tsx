@@ -25,4 +25,3 @@ export function DriftEmptyState({ header, description, children }: DriftEmptySta
     </Box>
   );
 }
-

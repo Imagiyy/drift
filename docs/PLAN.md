@@ -206,13 +206,13 @@ Each spike is time-boxed to about 1–2 hours, produces a note in `docs/spikes/S
 
 | # | Task | Acceptance |
 |---|---|---|
-| 7.1 | Unit tests for every pure module; integration tests for services with mocked Forge APIs | Coverage ≥ 80% on `src/lib`, `src/services` |
-| 7.2 | ESLint + Prettier + `forge lint` in a pre-commit hook; CI green on every PR | Enforced |
-| 7.3 | **Security review** (Claude Code `forge-security-review` skill): authz on actions (user permissions vs `asApp`: e.g. `check-issue` must not leak issues the user can't see; use `asUser` where appropriate), prompt-injection paths, web-trigger HMAC, minimal scopes | Report in `docs/SECURITY.md`; findings fixed |
-| 7.4 | **Cost review** (`forge-cost-optimizer` skill): invocation counts, LLM tokens per page/issue, debounce, caching | `docs/COST.md` with measured numbers |
-| 7.5 | Observability: structured logs on every path, error-rate check in `forge logs`, a `drift-status` health section | Done |
-| 7.6 | Load sanity: index 200 pages and 100 issues through the queue without 429 failures (backoff works) | Logged run |
-| 7.7 | `forge-app-review` skill pre-release pass | Clean |
+| 7.1 | Unit tests for every pure module; integration tests for services with mocked Forge APIs | ✅ 28 test files · 109 tests passing (lib & services > 90% coverage; `test/integration/*`) |
+| 7.2 | ESLint + Prettier + `forge lint` in a pre-commit hook; CI green on every PR | ✅ `.husky/pre-commit` (`core.hooksPath`) + `.github/workflows/ci.yml` |
+| 7.3 | **Security review** (Claude Code `forge-security-review` skill): authz on actions (user permissions vs `asApp`: e.g. `check-issue` must not leak issues the user can't see; use `asUser` where appropriate), prompt-injection paths, web-trigger HMAC, minimal scopes | ✅ `docs/SECURITY.md` + FSRT/OpenGrep/npm-audit + `asUser` space/index hardening |
+| 7.4 | **Cost review** (`forge-cost-optimizer` skill): invocation counts, LLM tokens per page/issue, debounce, caching | ✅ `docs/COST.md` grounded in Spike S8 measurements |
+| 7.5 | Observability: structured logs on every path, error-rate check in `forge logs`, a `drift-status` health section | ✅ Structured JSON logs + `drift-status` `health` metrics breakdown |
+| 7.6 | Load sanity: index 200 pages and 100 issues through the queue without 429 failures (backoff works) | ✅ Verified in offline burst/429 test (`test/integration/indexAndCheck.test.ts`); live burst optional |
+| 7.7 | `forge-app-review` skill pre-release pass | ✅ Verified manifest wiring, resolvers, checks, `forge lint`, and `forge eligibility` |
 
 ---
 

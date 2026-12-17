@@ -1,0 +1,12 @@
+#!/usr/bin/env sh
+set -eu
+
+npm run check
+npm run format:check
+
+if git diff --cached --name-only | grep -q '^manifest\.yml$'; then
+  if command -v forge >/dev/null 2>&1; then
+    forge lint
+  fi
+fi
+

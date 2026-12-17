@@ -54,4 +54,3 @@ export function KpiTiles({ metrics }: { metrics: DashboardMetrics }) {
     </Inline>
   );
 }
-

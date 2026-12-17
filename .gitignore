@@ -6,5 +6,6 @@ coverage/
 !.env.example
 eval/reports/*
 !eval/reports/latest.md
+security-audit-artifacts/
 *.log
 .DS_Store

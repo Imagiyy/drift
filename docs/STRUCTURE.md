@@ -31,7 +31,7 @@ drift/
 │       └── task.md                        🆕      one PLAN.md task per issue                           [I]
 │
 ├── .husky/
-│   └── pre-commit                         🆕      lint-staged + typecheck                              [P7·F]
+│   └── pre-commit                         ✅      format + typecheck + lint + test + manifest lint  [P7·F]
 │
 ├── CLAUDE.md                              ✅      agent rules for Claude Code: points at AGENTS.md     [I]
 ├── AGENTS.md                              ✅      agent rules for any tool (Gemini, Cursor): commands,
@@ -200,8 +200,8 @@ drift/
 │   │   ├── services/   indexer · checker · issues · pullRequests · bridge · brief · ownership · staleness · whyChain · settings · supersession
 │   │   └── handlers/   triggers · consumers · actions (input validation, error shapes)
 │   └── integration/
-│       ├── indexAndCheck.test.ts          🆕      page → decisions → issue → finding with fakes        [P7·F]
-│       └── prFlow.test.ts                 🆕                                                           [P7·F]
+│       ├── indexAndCheck.test.ts          ✅      page -> decisions -> issue -> stale + 200/100 load [P7·F]
+│       └── prFlow.test.ts                 ✅      PR trigger -> consumer -> comment + mergeCheck     [P7·F]
 │
 ├── eval/                                  ✅      Quality measurement (precision/recall)              [P2·A]
 │   ├── README.md                                  how to run, how to add cases
@@ -255,8 +255,8 @@ drift/
     ├── ARCHITECTURE.md                    🆕      diagrams, data flow, §2.1 decision        [P8·I]
     ├── DEMO.md                            🆕      demo script + reset checklist                         [P8·I]
     ├── CODING_AGENTS.md                   ✅      MCP setup + CLAUDE.md/Cursor rules snippet           [P4·C]
-    ├── SECURITY.md                        🆕      threat model + review results                        [P7·F]
-    ├── COST.md                            🆕      measured LLM/invocation costs                        [P7·F]
+    ├── SECURITY.md                        ✅      threat model + review results + FSRT/OpenGrep      [P7·F]
+    ├── COST.md                            ✅      measured LLM/invocation costs + controls           [P7·F]
     ├── EVAL.md                            ✅      latest eval results + methodology                    [P2·A]
     ├── adr/                               🆕      Drift's OWN decisions (Drift can index itself!)
     │   ├── 0001-forge-llm-over-external-api.md

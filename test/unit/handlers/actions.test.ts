@@ -30,10 +30,16 @@ describe('Rovo and MCP action handlers', () => {
     const empty = await findDecisions({ query: 'postgres' });
     expect(empty).toMatchObject({ decisions: [] });
 
-    const d1 = makeDecision({ id: 'd-1', statement: 'Use PostgreSQL for billing data' });
+    const d1 = makeDecision({ id: 'd-1', statement: 'Use PostgreSQL for billing data', space_key: 'ENG' });
+    const dSecret = makeDecision({ id: 'd-sec', statement: 'PostgreSQL secret treasury rule', space_key: 'SEC' });
+    mockRequestConfluence.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ results: [{ key: 'ENG' }] }),
+    });
     mockPrepare.mockImplementation((query?: string) => {
       const bound = {
-        execute: vi.fn(async () => (query?.includes('FROM decisions') ? { rows: [d1] } : { rows: [] })),
+        execute: vi.fn(async () => (query?.includes('FROM decisions') ? { rows: [d1, dSecret] } : { rows: [] })),
       };
       return { bindParams: vi.fn(() => bound), execute: bound.execute };
     });
@@ -105,12 +111,28 @@ describe('Rovo and MCP action handlers', () => {
     expect(queuePushes[0]?.events).toHaveLength(2);
   });
 
-  it('driftStatus returns stats and safely catches errors', async () => {
+  it('driftStatus returns stats with health breakdown and safely catches errors', async () => {
     mockExecuteRaw
       .mockResolvedValueOnce({ rows: [{ n: 7 }] })
-      .mockResolvedValueOnce({ rows: [{ n: 26 }] })
-      .mockResolvedValueOnce({ rows: [{ n: 6 }] });
-    expect(await driftStatus()).toEqual({ pages: 7, decisions: 26, openFindings: 6 });
+      .mockResolvedValueOnce({ rows: [{ status: 'active', n: 26 }] })
+      .mockResolvedValueOnce({ rows: [{ status: 'open', verdict: 'conflict', n: 6 }] })
+      .mockResolvedValueOnce({ rows: [{ decision_id: 'd-1', status: 'open', n: 6 }] });
+    mockPrepare.mockImplementation(() => {
+      const bound = { execute: vi.fn(async () => ({ rows: [] })) };
+      return { bindParams: vi.fn(() => bound), execute: bound.execute };
+    });
+
+    expect(await driftStatus()).toMatchObject({
+      pages: 7,
+      decisions: 26,
+      openFindings: 6,
+      health: {
+        activeDecisions: 26,
+        staleDecisions: 0,
+        openConflicts: 6,
+        commentMode: 'comment',
+      },
+    });
 
     mockExecuteRaw.mockRejectedValueOnce(new Error('DB offline'));
     expect(await driftStatus()).toEqual({ error: 'DB offline' });
