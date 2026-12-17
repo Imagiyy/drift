@@ -38,13 +38,35 @@ export interface IssueEvent {
 
 export interface PullRequestEvent {
   eventType: string;
+  timestamp?: string;
+  selfGenerated?: boolean;
   workspace?: { uuid?: string; slug?: string };
+  project?: { uuid?: string };
   repository?: { uuid?: string; slug?: string };
   pullrequest?: {
     id?: number;
     state?: string;
-    title?: { value?: string };
+    title?: { value?: string } | string;
+    description?: { raw?: string } | string;
+    source?: {
+      branch?: { name?: string };
+      commit?: { hash?: string };
+    };
+    destination?: {
+      branch?: { name?: string };
+    };
+    mergeCommit?: { hash?: string };
+    links?: {
+      html?: { href?: string };
+    };
   };
+}
+
+export interface MergeCheckEvent {
+  workspace?: { uuid?: string; slug?: string };
+  repository?: { uuid?: string; slug?: string };
+  pullrequest?: { id?: number };
+  trigger?: { type?: 'on-code-pushed' | 'on-merge' | string };
 }
 
 export interface ActionContext {

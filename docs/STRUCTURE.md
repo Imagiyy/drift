@@ -78,11 +78,11 @@ drift/
 │   │   ├── rank.ts                        ✅      BM25 ranking
 │   │   ├── adf.ts                         ✅      Jira comment ADF builders (+ brief, stale-task ADF)  [P3·B]
 │   │   ├── log.ts                         ✅      structured logging
-│   │   ├── markdown.ts                    🆕      Bitbucket PR comment Markdown builders               [P4·C]
-│   │   ├── diff.ts                        🆕      unified-diff parser + reducer (drop lockfiles/generated) [P4·C]
+│   │   ├── markdown.ts                    ✅      Bitbucket PR comment Markdown builders               [P4·C]
+│   │   ├── diff.ts                        ✅      unified-diff parser + reducer (drop lockfiles/generated) [P4·C]
 │   │   ├── chunk.ts                       ✅      split long pages by heading for extraction           [P2·A]
-│   │   ├── keys.ts                        🆕      Jira key parsing from PR titles/branches/commits      [P4·C]
-│   │   ├── hmac.ts                        🆕      sign/verify web-trigger requests (option C bridge)    [P4·C]
+│   │   ├── keys.ts                        ✅      Jira key parsing from PR titles/branches/commits      [P4·C]
+│   │   ├── hmac.ts                        ✅      sign/verify web-trigger requests (static bridge)      [P4·C]
 │   │   └── time.ts                        ✅      MySQL datetime helpers, TTL checks                    [P2·A]
 │   │
 │   ├── llm/
@@ -110,7 +110,7 @@ drift/
 │   ├── atlassian/                                 Thin REST/GraphQL wrappers: no business logic
 │   │   ├── confluence.ts                  ✅      pages, spaces (+ byline data)
 │   │   ├── jira.ts                        ✅      issues, comments (+ create task, transitions, links) [P3·B / P5·D]
-│   │   ├── bitbucket.ts                   🆕      PR, diff, comments, reports/merge-check status       [P4·C]
+│   │   ├── bitbucket.ts                   ✅      PR, diff, comments, repo ADR reads                   [P4·C]
 │   │   ├── teamworkGraph.ts               🆕      owner/team/relationship queries (from spike S5)      [P5·D]
 │   │   └── users.ts                       🆕      account id → display name (cached)                   [P5·D]
 │   │
@@ -118,27 +118,27 @@ drift/
 │   │   ├── indexer.ts                     ✅      page → decisions (+ chunking, supersession)          [P2·A]
 │   │   ├── checker.ts                     ✅ (contract) checkChange(kind, text) → CheckOutcome
 │   │   ├── issues.ts                      ✅      Jira check flow + comment                            [P3·B]
-│   │   ├── pullRequests.ts                🆕      PR check flow + comment + status                     [P4·C]
+│   │   ├── pullRequests.ts                ✅      PR check flow + comment + mergeCheck                 [P4·C]
 │   │   ├── brief.ts                       ✅      assignable-agent context brief                       [P3·B]
 │   │   ├── supersession.ts                ✅      mark older decisions superseded                      [P2·A]
 │   │   ├── staleness.ts                   🆕      possibly-stale detection + owner task               [P5·D]
 │   │   ├── ownership.ts                   🆕      decision/page → owner + team (TWG, REST fallback)    [P5·D]
 │   │   ├── whyChain.ts                    🆕      issue/PR/path → pages → decisions                    [P5·D]
 │   │   ├── settings.ts                    ✅      getSettings() with defaults + caching                [P2·A]
-│   │   └── bridge.ts                      🆕      cross-install decision access (§2.1 option C/D)      [P4·C]
+│   │   └── bridge.ts                      ✅      cross-install decision access (Option D + webtrigger) [P4·C]
 │   │
 │   ├── handlers/                          ✅      split from events.ts / actions.ts                    [P2.0·I]
 │   │   ├── triggers/                              Thin: validate event → enqueue. Never call the LLM here.
 │   │   │   ├── lifecycle.ts                       installed/upgraded → migrations
 │   │   │   ├── confluence.ts                      page created/updated (+ deleted)
 │   │   │   ├── jira.ts                            issue created/updated/assigned/transitioned          [P3·B]
-│   │   │   └── bitbucket.ts               🆕      PR created/updated/fulfilled                         [P4·C]
+│   │   │   └── bitbucket.ts               ✅      PR created/updated/fulfilled + mergeCheck            [P4·C]
 │   │   ├── consumers/                             Queue workers (≤ 900 s). Return InvocationError to retry.
 │   │   │   ├── retry.ts                           InvocationError retry classifier
 │   │   │   ├── migrations.ts
 │   │   │   ├── indexPage.ts
 │   │   │   ├── checkIssue.ts
-│   │   │   ├── checkPullRequest.ts        🆕                                                           [P4·C]
+│   │   │   ├── checkPullRequest.ts        ✅                                                           [P4·C]
 │   │   │   ├── brief.ts                   ✅                                                           [P3·B]
 │   │   │   └── stale.ts                   🆕                                                           [P5·D]
 │   │   ├── actions/                               Rovo actions = MCP tools. Return JSON, never throw.
@@ -149,7 +149,7 @@ drift/
 │   │   │   ├── indexSpace.ts
 │   │   │   ├── dismissFinding.ts
 │   │   │   ├── status.ts
-│   │   │   ├── getContext.ts              🆕      decisions + why-chain for a topic/path (MCP)         [P4·C]
+│   │   │   ├── getContext.ts              ✅      decisions + findings for a topic/path/issue (MCP)    [P4·C]
 │   │   │   ├── explainWhy.ts              🆕      why-chain for an issue/PR                            [P5·D]
 │   │   │   └── contextBrief.ts            ✅      brief on demand (assignable agent)                   [P3·B]
 │   │   ├── resolvers/                     ✅      @forge/resolver backends for UI Kit frontends
@@ -157,8 +157,8 @@ drift/
 │   │   │   ├── byline.ts                          page decisions + health                              [P5·D]
 │   │   │   ├── dashboard.ts                       registry table + KPIs                                [P6·E]
 │   │   │   └── settings.ts                        read/write settings (admin only)                     [P6·E]
-│   │   ├── webtriggers/                   🆕
-│   │   │   └── decisionBridge.ts                  HMAC-verified decision query for the Bitbucket install [P4·C]
+│   │   ├── webtriggers/                   ✅
+│   │   │   └── decisionBridge.ts                  HMAC-verified static bridge sync for Bitbucket        [P4·C]
 │   │   └── scheduled/                     🆕
 │   │       └── maintenance.ts                     daily: refresh link cache, re-check stale, prune      [P5·D]
 │   │
@@ -196,8 +196,8 @@ drift/
 │   │   └── llm/*.json                     🆕      recorded model outputs (good, malformed, injected)
 │   ├── unit/
 │   │   ├── db/         decisions
-│   │   ├── lib/        text · json · rank · adf · time · markdown · diff · chunk · keys · hmac  (✅ existing moved here)
-│   │   ├── services/   indexer · checker · issues · pullRequests · brief · staleness · whyChain · supersession
+│   │   ├── lib/        text · json · rank · adf · time · markdown · diff · chunk · keys · hmac
+│   │   ├── services/   indexer · checker · issues · pullRequests · bridge · brief · settings · supersession
 │   │   └── handlers/   triggers · consumers · actions (input validation, error shapes)
 │   └── integration/
 │       ├── indexAndCheck.test.ts          🆕      page → decisions → issue → finding with fakes        [P7·F]
@@ -219,12 +219,17 @@ drift/
 │   │   ├── data/
 │   │   │   ├── pages.mjs                          Lumen Pay Confluence pages
 │   │   │   ├── issues.mjs                         Jira issues with `expect` labels
-│   │   │   └── pullRequests.mjs           🆕      branch → patch → expected verdict                   [P4·C]
-│   │   ├── bitbucket.mjs                  🆕      create repo, push demo-repo/, open PRs              [P4·C]
+│   │   │   └── pullRequests.mjs           ✅      branch → patch → expected verdict                   [P4·C]
+│   │   ├── bitbucket.mjs                  ✅      create repo, push demo-repo/, open PRs              [P4·C]
 │   │   └── reset.mjs                      🆕      delete seeded content and reseed                     [P8·I]
 │   └── release.mjs                        🆕      bump version, changelog, tag                         [P8·I]
-│
-├── demo-repo/                             🆕      Source for the Bitbucket "lumen-payments" repo        [P4·C]
+
+├── bitbucket/                             ✅      Companion Bitbucket Forge app (S2 isolation)       [P4·C]
+│   ├── README.md                                  register, deploy & install instructions
+│   ├── manifest.template.yml                      Bitbucket triggers, mergeCheck, static webtrigger, scopes
+│   └── src/index.ts                               re-exports PR & bridge handlers from ../../src
+
+├── demo-repo/                             ✅      Source for the Bitbucket "lumen-payments" repo        [P4·C]
 │   ├── README.md
 │   ├── docs/decisions/                            in-repo ADRs (option D fallback)
 │   │   └── 0001-*.md …
@@ -249,7 +254,7 @@ drift/
     ├── DEVPOST.md                         🆕      submission write-up draft                            [P8·I]
     ├── ARCHITECTURE.md                    🆕      diagrams, data flow, §2.1 decision        [P8·I]
     ├── DEMO.md                            🆕      demo script + reset checklist                         [P8·I]
-    ├── CODING_AGENTS.md                   🆕      MCP setup + CLAUDE.md/Cursor rules snippet           [P4·C]
+    ├── CODING_AGENTS.md                   ✅      MCP setup + CLAUDE.md/Cursor rules snippet           [P4·C]
     ├── SECURITY.md                        🆕      threat model + review results                        [P7·F]
     ├── COST.md                            🆕      measured LLM/invocation costs                        [P7·F]
     ├── EVAL.md                            ✅      latest eval results + methodology                    [P2·A]
@@ -258,7 +263,7 @@ drift/
     │   ├── 0002-bm25-not-vectors.md
     │   ├── 0003-verbatim-quote-grounding.md
     │   └── 0004-cross-install-bridge.md
-    ├── spikes/                            ✅      S1.md, S8.md recorded; S2–S7, S9 pending            [P1·I]
+    ├── spikes/                            ✅      S1.md, S2.md, S8.md recorded; S3–S7, S9 pending     [P1·I]
     └── images/
         ├── architecture.png               🆕
         └── demo/*.gif                     🆕
@@ -300,7 +305,7 @@ Scopes are added only by the PR that introduces the module needing them, with a 
 | v006 | `links` table | P5·D |
 | v007 | decisions: `status`, `stale_reason`, `stale_since`, `source_kind`, `superseded_by` | ✅ P2·A |
 | v008 | `issue_checks` table (issue text hash skip for idempotency) | ✅ P2·A |
-| v009 | findings: `context` JSON, index on `(target_type, status)` | P4·C |
+| v009 | findings: `context` JSON, index on `(target_type, status)` | ✅ P4·C |
 | v010 | pages: `team_id`, `owner_team_name` | P5·D |
 
 Pick the next free number when you add a migration, and never edit one that is already merged.

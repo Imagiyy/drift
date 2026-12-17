@@ -50,6 +50,26 @@ modules:
       queue: drift-brief
       function: generate-brief
 
+  # ── Static inbound web trigger ──
+  webtrigger:
+    - key: decision-bridge
+      function: decision-bridge-fn
+      response:
+        type: static
+        outputs:
+          - key: synced
+            statusCode: 200
+            contentType: application/json
+            body: '{"ok":true}'
+          - key: unauthorized
+            statusCode: 401
+            contentType: application/json
+            body: '{"error":"unauthorized"}'
+          - key: bad-request
+            statusCode: 400
+            contentType: application/json
+            body: '{"error":"bad_request"}'
+
   # ── Jira issue panel (UI Kit) ──
   jira:issuePanel:
     - key: drift-issue-panel
@@ -81,6 +101,7 @@ modules:
         - check-change
         - check-issue
         - context-brief
+        - get-context
         - index-space
         - dismiss-finding
         - drift-status
@@ -188,6 +209,19 @@ modules:
           type: string
           required: true
           description: The Jira issue key, e.g. PAY-123.
+    - key: get-context
+      name: Get decision context
+      function: get-context-fn
+      actionVerb: GET
+      description: >
+        Look up relevant documented decisions, open findings, and linked work
+        for a file path, module, Jira issue key, or topic before writing code.
+      inputs:
+        target:
+          title: Target
+          type: string
+          required: true
+          description: File path, module name, Jira issue key (e.g. PAY-1), or topic.
 
   # ── MCP: expose read-only tools to Claude Code, Cursor, etc. ──
   rovo:mcp:
@@ -198,6 +232,7 @@ modules:
         - check-change
         - check-issue
         - context-brief
+        - get-context
         - drift-status
 
   function:
@@ -237,6 +272,10 @@ modules:
       handler: index.driftStatus
     - key: context-brief-fn
       handler: index.contextBriefAction
+    - key: decision-bridge-fn
+      handler: index.decisionBridge
+    - key: get-context-fn
+      handler: index.getContext
 
 resources:
   - key: agent-prompts

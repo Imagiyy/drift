@@ -1,0 +1,19 @@
+diff --git a/services/onboarding/documentStore.ts b/services/onboarding/documentStore.ts
+new file mode 100644
+index 0000000..3333333
+--- /dev/null
++++ b/services/onboarding/documentStore.ts
+@@ -0,0 +1,16 @@
++import { MongoClient } from 'mongodb';
++
++const client = new MongoClient(process.env.MONGO_URL ?? 'mongodb://localhost:27017');
++
++export async function saveOnboardingRecord(merchantId: string, docs: Record<string, unknown>): Promise<void> {
++  await client.connect();
++  await client.db('lumen_onboarding').collection('merchant_docs').insertOne({
++    merchantId,
++    docs,
++    createdAt: new Date(),
++  });
++}
+

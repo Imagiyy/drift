@@ -19,12 +19,12 @@ Drift is built on Atlassian Forge and uses Atlassian-hosted LLMs, so no data lea
 | Decision extraction from Confluence (grounded, verbatim-quote verified) | ✅ built |
 | Jira issue checks with cited comments | ✅ built |
 | Rovo agent "Drift" + 6 actions | ✅ built |
-| MCP tools for coding agents (`rovo:mcp`) | ✅ built |
+| MCP tools for coding agents (`rovo:mcp`) | ✅ built (`find-decisions`, `check-change`, `check-issue`, `context-brief`, `get-context`, `drift-status`) |
 | Dismiss / resolve findings, with dismissed decisions down-weighted | ✅ built (Rovo + Jira issue panel) |
 | Evaluation harness (precision/recall on a golden set) | 🟡 pipeline test built (15 pages · 25 issues; live LLM eval pending) |
 | Jira issue panel, re-check, comment modes | ✅ panel & re-check built · comment mode backend only (UI in Phase 6) |
 | Assignable agent: context brief on assignment | 🟡 built (`context-brief` + trigger); Spike S4 live check pending |
-| Bitbucket PR checks, PR comments, merge check | 🔜 Phase 4 |
+| Bitbucket PR checks, PR comments, merge check | 🟡 PR check flow, diff reducer, Option D bridge, `bitbucket/` companion app & seed built; live Bitbucket install pending |
 | Teamwork Graph ownership and the why-chain | 🔜 Phase 5 |
 | Stale-doc detection + owner tasks + Confluence byline | 🔜 Phase 5 |
 | Decision registry dashboard, settings, onboarding | 🔜 Phase 6 |

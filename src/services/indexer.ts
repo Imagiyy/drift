@@ -9,7 +9,7 @@ import { EXTRACT_SYSTEM, extractUser } from '../llm/prompts';
 import { ExtractedDecision, ExtractionResult, parseEach } from '../llm/schemas';
 import { getSettings } from './settings';
 import { detectAndMarkSupersessions } from './supersession';
-import type { IndexOutcome } from '../types/decision';
+import type { DecisionSourceKind, IndexOutcome } from '../types/decision';
 
 export type { IndexOutcome };
 
@@ -38,6 +38,81 @@ export function vetDecisions(
   return { kept, rejected: dropped };
 }
 
+/**
+ * Shared indexing pipeline for Confluence pages and repository ADRs:
+ * skips unchanged content hashes, extracts & grounds verbatim decisions, and upserts.
+ */
+export async function indexDocument(input: {
+  pageId: string;
+  title: string;
+  spaceKey: string;
+  version: number;
+  url: string;
+  ownerId: string;
+  plainText: string;
+  chunkInput: string;
+  sourceKind?: DecisionSourceKind;
+  detectSupersession?: boolean;
+}): Promise<IndexOutcome> {
+  const settings = await getSettings();
+  const contentHash = hash(`${input.title}\n${input.plainText}`);
+  const existing = await repo.getPage(input.pageId);
+  if (existing?.content_hash === contentHash) return { status: 'unchanged' };
+
+  const meta = {
+    page_id: input.pageId,
+    title: input.title,
+    space_key: input.spaceKey,
+    version: input.version,
+    content_hash: contentHash,
+    url: input.url,
+    owner_account_id: input.ownerId,
+    source_kind: input.sourceKind ?? ('confluence' as const),
+  };
+
+  if (input.plainText.length < 80) {
+    await repo.replacePageDecisions(meta, []);
+    return { status: 'empty' };
+  }
+
+  const chunks = chunkStorage(input.chunkInput, CONFIG.maxPageChars);
+  const rawDecisions: unknown[] = [];
+  for (let i = 0; i < chunks.length; i++) {
+    const chunk = chunks[i]!;
+    const label = chunks.length > 1 ? `${input.title} (part ${i + 1}/${chunks.length})` : input.title;
+    const out = ExtractionResult.parse(
+      await completeJson(settings.extractModel, EXTRACT_SYSTEM, extractUser(label, chunk)),
+    );
+    rawDecisions.push(...out.decisions);
+  }
+  const { kept, rejected } = vetDecisions(rawDecisions, input.plainText, settings.minDecisionConfidence);
+  const newIds = await repo.replacePageDecisions(meta, kept);
+  if (input.detectSupersession !== false) {
+    try {
+      await detectAndMarkSupersessions(
+        input.pageId,
+        kept.map((d, i) => ({
+          id: newIds[i]!,
+          statement: d.statement,
+          scope: d.scope,
+          rationale: d.rationale,
+        })),
+      );
+    } catch (e) {
+      // Indexing already persisted the page and decisions; don't fail the whole consumer on supersession.
+      log.warn('supersession.failed', { pageId: input.pageId, error: errMessage(e) });
+    }
+  }
+  log.info('index.page', {
+    pageId: input.pageId,
+    title: input.title,
+    chunks: chunks.length,
+    decisions: kept.length,
+    rejected,
+  });
+  return { status: 'indexed', decisions: kept.length, rejected };
+}
+
 export async function indexPage(pageId: string): Promise<IndexOutcome> {
   const page = await fetchPage(pageId);
   if (!page) {
@@ -52,51 +127,16 @@ export async function indexPage(pageId: string): Promise<IndexOutcome> {
   }
 
   const text = storageToText(page.storage);
-  const contentHash = hash(`${page.title}\n${text}`);
-  const existing = await repo.getPage(pageId);
-  if (existing?.content_hash === contentHash) return { status: 'unchanged' };
-
-  const meta = {
-    page_id: page.id,
+  return indexDocument({
+    pageId: page.id,
     title: page.title,
-    space_key: page.spaceKey,
+    spaceKey: page.spaceKey,
     version: page.version,
-    content_hash: contentHash,
     url: page.url,
-    owner_account_id: page.ownerId,
-  };
-
-  if (text.length < 80) {
-    await repo.replacePageDecisions(meta, []);
-    return { status: 'empty' };
-  }
-
-  const chunks = chunkStorage(page.storage, CONFIG.maxPageChars);
-  const rawDecisions: unknown[] = [];
-  for (let i = 0; i < chunks.length; i++) {
-    const chunk = chunks[i]!;
-    const label = chunks.length > 1 ? `${page.title} (part ${i + 1}/${chunks.length})` : page.title;
-    const out = ExtractionResult.parse(
-      await completeJson(settings.extractModel, EXTRACT_SYSTEM, extractUser(label, chunk)),
-    );
-    rawDecisions.push(...out.decisions);
-  }
-  const { kept, rejected } = vetDecisions(rawDecisions, text, settings.minDecisionConfidence);
-  const newIds = await repo.replacePageDecisions(meta, kept);
-  try {
-    await detectAndMarkSupersessions(
-      pageId,
-      kept.map((d, i) => ({
-        id: newIds[i]!,
-        statement: d.statement,
-        scope: d.scope,
-        rationale: d.rationale,
-      })),
-    );
-  } catch (e) {
-    // Indexing already persisted the page and decisions; don't fail the whole consumer on supersession.
-    log.warn('supersession.failed', { pageId, error: errMessage(e) });
-  }
-  log.info('index.page', { pageId, title: page.title, chunks: chunks.length, decisions: kept.length, rejected });
-  return { status: 'indexed', decisions: kept.length, rejected };
+    ownerId: page.ownerId,
+    plainText: text,
+    chunkInput: page.storage,
+    sourceKind: 'confluence',
+    detectSupersession: true,
+  });
 }

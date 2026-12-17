@@ -44,14 +44,17 @@ export async function dismissalCounts(): Promise<Map<string, number>> {
 }
 
 export async function insertFinding(
-  f: Omit<FindingRow, 'id' | 'status' | 'resolved_by' | 'created_at'> & { id?: string },
+  f: Omit<FindingRow, 'id' | 'status' | 'resolved_by' | 'created_at' | 'context'> & {
+    id?: string;
+    context?: string | null;
+  },
 ): Promise<string> {
   await ensureSchema();
   const id = f.id ?? randomUUID();
   await sql
     .prepare(
-      `INSERT INTO findings (id, target_type, target_id, decision_id, decision_statement, verdict, explanation, suggestion, confidence, status, resolved_by, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', '', ?)`,
+      `INSERT INTO findings (id, target_type, target_id, decision_id, decision_statement, verdict, explanation, suggestion, confidence, status, resolved_by, context, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', '', ?, ?)`,
     )
     .bindParams(
       id,
@@ -63,6 +66,7 @@ export async function insertFinding(
       f.explanation,
       f.suggestion,
       f.confidence,
+      f.context ?? null,
       mysqlNow(),
     )
     .execute();
@@ -74,14 +78,16 @@ export async function insertFinding(
  * primary key. Returns `true` only for the first worker that claims it.
  */
 export async function claimFinding(
-  f: Omit<FindingRow, 'id' | 'status' | 'resolved_by' | 'created_at'>,
+  f: Omit<FindingRow, 'id' | 'status' | 'resolved_by' | 'created_at' | 'context'> & {
+    context?: string | null;
+  },
 ): Promise<{ id: string; claimed: boolean }> {
   await ensureSchema();
   const id = findingIdFor(f.target_type, f.target_id, f.decision_id);
   const r = await sql
     .prepare<UpdateQueryResponse>(
-      `INSERT IGNORE INTO findings (id, target_type, target_id, decision_id, decision_statement, verdict, explanation, suggestion, confidence, status, resolved_by, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', '', ?)`,
+      `INSERT IGNORE INTO findings (id, target_type, target_id, decision_id, decision_statement, verdict, explanation, suggestion, confidence, status, resolved_by, context, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', '', ?, ?)`,
     )
     .bindParams(
       id,
@@ -93,6 +99,7 @@ export async function claimFinding(
       f.explanation,
       f.suggestion,
       f.confidence,
+      f.context ?? null,
       mysqlNow(),
     )
     .execute();
@@ -115,6 +122,20 @@ export async function listFindings(targetType: string, targetId: string): Promis
   const r = await sql
     .prepare<FindingRow>('SELECT * FROM findings WHERE target_type = ? AND target_id = ? ORDER BY created_at DESC')
     .bindParams(targetType, targetId)
+    .execute();
+  return r.rows;
+}
+
+export async function listFindingsForDecisions(decisionIds: string[]): Promise<FindingRow[]> {
+  if (decisionIds.length === 0) return [];
+  await ensureSchema();
+  const unique = Array.from(new Set(decisionIds)).slice(0, 50);
+  const placeholders = unique.map(() => '?').join(', ');
+  const r = await sql
+    .prepare<FindingRow>(
+      `SELECT * FROM findings WHERE decision_id IN (${placeholders}) AND status = 'open' ORDER BY created_at DESC`,
+    )
+    .bindParams(...unique)
     .execute();
   return r.rows;
 }

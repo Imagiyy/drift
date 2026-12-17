@@ -1,0 +1,79 @@
+modules:
+  llm:
+    - key: drift-bb-llm
+      model:
+        - claude
+
+  sql:
+    - key: drift-bb-db
+      engine: mysql
+
+  trigger:
+    - key: pr-trigger
+      function: on-pr-event
+      events:
+        - avi:bitbucket:created:pullrequest
+        - avi:bitbucket:updated:pullrequest
+        - avi:bitbucket:fulfilled:pullrequest
+
+  consumer:
+    - key: migration-consumer
+      queue: drift-migrations
+      function: run-migrations
+    - key: pr-consumer
+      queue: drift-pr
+      function: check-pr-consumer-fn
+
+  bitbucket:mergeCheck:
+    - key: drift-merge-check
+      name: Drift decision check
+      description: Checks whether open architectural decision conflicts exist on this PR.
+      triggers:
+        - on-code-pushed
+        - on-merge
+      function: merge-check-fn
+
+  webtrigger:
+    - key: decision-bridge
+      function: decision-bridge-fn
+      response:
+        type: static
+        outputs:
+          - key: synced
+            statusCode: 200
+            contentType: application/json
+            body: '{"ok":true}'
+          - key: unauthorized
+            statusCode: 401
+            contentType: application/json
+            body: '{"error":"unauthorized"}'
+          - key: bad-request
+            statusCode: 400
+            contentType: application/json
+            body: '{"error":"bad_request"}'
+
+  function:
+    - key: on-pr-event
+      handler: index.onPullRequestEvent
+    - key: run-migrations
+      handler: index.runMigrationsConsumer
+      timeoutSeconds: 900
+    - key: check-pr-consumer-fn
+      handler: index.checkPullRequestConsumer
+      timeoutSeconds: 900
+    - key: merge-check-fn
+      handler: index.mergeCheck
+    - key: decision-bridge-fn
+      handler: index.decisionBridge
+
+permissions:
+  scopes:
+    - read:pullrequest:bitbucket
+    - write:pullrequest:bitbucket
+    - read:repository:bitbucket
+
+app:
+  runtime:
+    name: nodejs22.x
+  # Copy to manifest.yml and run `forge register` inside bitbucket/ to populate `id:`.
+

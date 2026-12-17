@@ -1,0 +1,12 @@
+diff --git a/services/onboarding/countryFields.sql b/services/onboarding/countryFields.sql
+new file mode 100644
+index 0000000..4444444
+--- /dev/null
++++ b/services/onboarding/countryFields.sql
+@@ -0,0 +1,5 @@
++ALTER TABLE merchant_onboarding
++  ADD COLUMN country_metadata JSONB NOT NULL DEFAULT '{}'::jsonb;
++
++CREATE INDEX idx_merchant_onboarding_country_meta
++  ON merchant_onboarding USING GIN (country_metadata);
+

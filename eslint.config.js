@@ -23,6 +23,8 @@ export default tseslint.config(
         fetch: 'readonly',
         Buffer: 'readonly',
         URL: 'readonly',
+        FormData: 'readonly',
+        Blob: 'readonly',
       },
     },
   },

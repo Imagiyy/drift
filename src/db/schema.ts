@@ -98,6 +98,12 @@ const MIGRATIONS: Array<[string, string]> = [
       checked_at DATETIME NOT NULL
     )`,
   ],
+  [
+    'v009_findings_context',
+    `ALTER TABLE findings
+      ADD COLUMN context TEXT NULL`,
+  ],
+  ['v009b_findings_target_status_idx', `CREATE INDEX idx_findings_target_status ON findings (target_type, status)`],
 ];
 
 let ready: Promise<void> | undefined;

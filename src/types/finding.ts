@@ -16,7 +16,19 @@ export interface FindingRow {
   confidence: number;
   status: FindingStatus;
   resolved_by: string;
+  context?: string | null;
   created_at: string;
+}
+
+export interface FindingContext {
+  repo?: string;
+  workspace?: string;
+  prId?: number;
+  prTitle?: string;
+  prUrl?: string;
+  sourceBranch?: string;
+  files?: string[];
+  jiraKeys?: string[];
 }
 
 export interface Finding {
@@ -47,3 +59,14 @@ export type IssueCheckOutcome =
   | { status: 'skipped'; reason: string }
   | { status: 'clean'; considered: number }
   | { status: 'flagged'; posted: number; findings: Array<EnrichedFinding & { findingId: string }> };
+
+export type PrCheckOutcome =
+  | { status: 'skipped'; reason: string }
+  | { status: 'clean'; considered: number; decisionsSource: 'sql' | 'repo' | 'merged' }
+  | {
+      status: 'flagged';
+      posted: number;
+      linkedIssues: string[];
+      decisionsSource: 'sql' | 'repo' | 'merged';
+      findings: Array<EnrichedFinding & { findingId: string }>;
+    };

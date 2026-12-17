@@ -4,8 +4,11 @@ import { checkIssueAction } from '../../../src/handlers/actions/checkIssue';
 import { contextBriefAction } from '../../../src/handlers/actions/contextBrief';
 import { dismissFinding } from '../../../src/handlers/actions/dismissFinding';
 import { findDecisions } from '../../../src/handlers/actions/findDecisions';
+import { getContext } from '../../../src/handlers/actions/getContext';
 import { indexSpace } from '../../../src/handlers/actions/indexSpace';
 import { driftStatus } from '../../../src/handlers/actions/status';
+import { decisionBridge } from '../../../src/handlers/webtriggers/decisionBridge';
+import { signHmacPayload } from '../../../src/lib/hmac';
 import { resetSettingsCache } from '../../../src/services/settings';
 import { makeDecision } from '../../helpers/factories';
 import {
@@ -181,5 +184,113 @@ describe('Rovo and MCP action handlers', () => {
     const res = await dismissFinding({ findingId: 'missing' }, { accountId: 'u-42' });
     expect(res).toEqual({ error: 'No finding with id missing.' });
     expect(boundCalls).toHaveLength(1);
+  });
+
+  it('getContext ranks path decisions and filters restricted Jira issue findings via asUser', async () => {
+    expect(await getContext({ target: '' })).toEqual({
+      error: 'Provide a file path, module name, Jira issue key, or topic.',
+    });
+
+    const dec = makeDecision({
+      id: 'd-billing',
+      statement: 'Billing must not call Ledger HTTP',
+      tags: 'billing,ledger',
+    });
+    mockRequestJira.mockResolvedValueOnce({ ok: false, status: 404 });
+    mockPrepare.mockImplementation((query = '') => {
+      const bound = {
+        execute: vi.fn(async () => {
+          if (query.includes('FROM decisions')) return { rows: [dec] };
+          if (query.includes('FROM findings')) {
+            return {
+              rows: [
+                {
+                  id: 'f-pr',
+                  target_type: 'bitbucket-pr',
+                  target_id: 'ws/lumen-payments#7',
+                  decision_id: 'd-billing',
+                  verdict: 'conflict',
+                  confidence: 0.9,
+                  explanation: 'Direct HTTP call',
+                  suggestion: 'Use Kafka',
+                  context: JSON.stringify({ prUrl: 'https://bb/7', files: ['services/billing/client.ts'] }),
+                },
+                {
+                  id: 'f-sec',
+                  target_type: 'jira',
+                  target_id: 'SEC-99',
+                  decision_id: 'd-billing',
+                  verdict: 'conflict',
+                  confidence: 0.9,
+                  explanation: 'Restricted issue',
+                  suggestion: '',
+                  context: null,
+                },
+              ],
+            };
+          }
+          return { rows: [] };
+        }),
+      };
+      return { bindParams: vi.fn(() => bound), execute: bound.execute };
+    });
+
+    const res = (await getContext({ target: 'services/billing/client.ts SEC-99' })) as {
+      decisions: Array<{ id: string }>;
+      openFindings: Array<{ findingId: string }>;
+    };
+    expect(res.decisions[0]?.id).toBe('d-billing');
+    expect(res.openFindings.map((f) => f.findingId)).toEqual(['f-pr']);
+  });
+
+  it('decisionBridge webtrigger enforces HMAC auth and syncs valid payloads', async () => {
+    const prev = process.env.DRIFT_BRIDGE_SECRET;
+    process.env.DRIFT_BRIDGE_SECRET = 'bridge-secret';
+    try {
+      const unauthorized = await decisionBridge({ body: '{}', headers: {} });
+      expect(unauthorized).toEqual({ outputKey: 'unauthorized' });
+
+      const payload = JSON.stringify({
+        pages: [
+          {
+            pageId: 'p-1',
+            title: 'ADR-001',
+            decisions: [
+              {
+                statement: 'Use PostgreSQL only',
+                source_quote: 'Use PostgreSQL as system of record.',
+                confidence: 0.9,
+              },
+            ],
+          },
+        ],
+      });
+      const ts = String(Math.floor(Date.now() / 1000));
+      const sig = signHmacPayload('bridge-secret', ts, payload);
+
+      mockExecuteRaw.mockResolvedValue({ rows: [] });
+      mockPrepare.mockImplementation(() => {
+        const bound = { execute: vi.fn(async () => ({ rows: [] })) };
+        return {
+          bindParams: vi.fn(() => bound),
+          execute: bound.execute,
+        };
+      });
+
+      const okRes = await decisionBridge({
+        body: payload,
+        headers: { 'x-drift-signature': [sig], 'x-drift-timestamp': [ts] },
+      });
+      expect(okRes).toEqual({ outputKey: 'synced' });
+
+      const badBody = 'not-json';
+      const badRes = await decisionBridge({
+        body: badBody,
+        headers: { 'x-drift-signature': signHmacPayload('bridge-secret', ts, badBody), 'x-drift-timestamp': ts },
+      });
+      expect(badRes).toEqual({ outputKey: 'bad-request' });
+    } finally {
+      process.env.DRIFT_BRIDGE_SECRET = prev;
+    }
   });
 });

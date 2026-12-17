@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { mergeCheck, onPullRequestEvent } from '../../../src/handlers/triggers/bitbucket';
 import { enqueuePages, onPageEvent } from '../../../src/handlers/triggers/confluence';
 import {
   isDoneTransitionEvent,
@@ -9,7 +10,7 @@ import {
 } from '../../../src/handlers/triggers/jira';
 import { onLifecycle } from '../../../src/handlers/triggers/lifecycle';
 import { makeEvent } from '../../helpers/factories';
-import { queuePushes } from '../../helpers/forgeMocks';
+import { mockPrepare, queuePushes } from '../../helpers/forgeMocks';
 
 describe('Jira trigger filters', () => {
   it('checks creations and relevant edits only', () => {
@@ -106,5 +107,53 @@ describe('Confluence and lifecycle triggers', () => {
     expect(queuePushes).toHaveLength(3);
     expect(queuePushes[0]?.events).toHaveLength(50);
     expect(queuePushes[2]?.events).toHaveLength(5);
+  });
+});
+
+describe('Bitbucket PR triggers and merge check', () => {
+  it('enqueues created/updated PR events into drift-pr and ignores selfGenerated events', async () => {
+    await onPullRequestEvent({
+      eventType: 'avi:bitbucket:created:pullrequest',
+      selfGenerated: true,
+      workspace: { slug: 'ws' },
+      repository: { slug: 'lumen-payments' },
+      pullrequest: { id: 1 },
+    });
+    expect(queuePushes).toHaveLength(0);
+
+    await onPullRequestEvent({
+      eventType: 'avi:bitbucket:updated:pullrequest',
+      workspace: { slug: 'ws' },
+      repository: { slug: 'lumen-payments' },
+      pullrequest: { id: 4 },
+    });
+    expect(queuePushes).toHaveLength(1);
+    expect(queuePushes[0]?.queueKey).toBe('drift-pr');
+    expect(queuePushes[0]?.events[0]).toMatchObject({
+      body: { workspace: 'ws', repoSlug: 'lumen-payments', prId: 4 },
+      delayInSeconds: 10,
+    });
+  });
+
+  it('evaluates bitbucket:mergeCheck using open conflict rows', async () => {
+    mockPrepare.mockImplementationOnce(() => {
+      const bound = {
+        execute: vi.fn(async () => ({
+          rows: [{ status: 'open', verdict: 'conflict', decision_statement: 'No direct Ledger calls' }],
+        })),
+      };
+      return {
+        bindParams: vi.fn(() => bound),
+        execute: bound.execute,
+      };
+    });
+
+    const res = await mergeCheck({
+      workspace: { slug: 'ws' },
+      repository: { slug: 'lumen-payments' },
+      pullrequest: { id: 4 },
+    });
+    expect(res.success).toBe(false);
+    expect(res.message).toContain('1 open decision conflict');
   });
 });

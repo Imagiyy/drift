@@ -2,10 +2,12 @@
 export { onLifecycle } from './handlers/triggers/lifecycle';
 export { onPageEvent } from './handlers/triggers/confluence';
 export { onIssueEvent, onIssueAssigned } from './handlers/triggers/jira';
+export { onPullRequestEvent, mergeCheck } from './handlers/triggers/bitbucket';
 
 export { runMigrationsConsumer } from './handlers/consumers/migrations';
 export { indexPageConsumer } from './handlers/consumers/indexPage';
 export { checkIssueConsumer } from './handlers/consumers/checkIssue';
+export { checkPullRequestConsumer } from './handlers/consumers/checkPullRequest';
 export { briefConsumer } from './handlers/consumers/brief';
 
 export { findDecisions } from './handlers/actions/findDecisions';
@@ -15,5 +17,7 @@ export { indexSpace } from './handlers/actions/indexSpace';
 export { dismissFinding } from './handlers/actions/dismissFinding';
 export { driftStatus } from './handlers/actions/status';
 export { contextBriefAction } from './handlers/actions/contextBrief';
+export { getContext } from './handlers/actions/getContext';
 
 export { issuePanelResolver } from './handlers/resolvers/issuePanel';
+export { decisionBridge } from './handlers/webtriggers/decisionBridge';

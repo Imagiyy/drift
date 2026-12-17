@@ -21,10 +21,15 @@ export const CONFIG = {
   minDecisionConfidence: 0.5,
   /** Ignore issues whose text is too short to say anything meaningful. */
   minIssueTextChars: 40,
+  /** Max changed files kept verbatim before summarising remaining PR files. */
+  maxPrDiffFiles: 25,
+  /** Max total lines kept in reduced PR diffs before capping. */
+  maxPrDiffLines: 1200,
   queues: {
     migrations: 'drift-migrations',
     index: 'drift-index',
     check: 'drift-check',
     brief: 'drift-brief',
+    pr: 'drift-pr',
   },
 } as const;

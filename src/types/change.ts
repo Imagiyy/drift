@@ -10,3 +10,20 @@ export interface ChangeInput {
     paths?: string[];
   };
 }
+
+export interface PullRequestDiffFile {
+  path: string;
+  oldPath?: string;
+  status: 'added' | 'modified' | 'deleted' | 'renamed';
+  hunks: string[];
+  lineCount: number;
+  droppedReason?: 'lockfile' | 'generated' | 'binary' | 'truncated';
+}
+
+export interface ReducedDiff {
+  text: string;
+  files: PullRequestDiffFile[];
+  keptFiles: string[];
+  droppedFiles: Array<{ path: string; reason: string }>;
+  truncated: boolean;
+}

@@ -2,9 +2,10 @@ import { InvocationError, InvocationErrorCode } from '@forge/events';
 import { describe, expect, it } from 'vitest';
 import { briefConsumer } from '../../../src/handlers/consumers/brief';
 import { checkIssueConsumer } from '../../../src/handlers/consumers/checkIssue';
+import { checkPullRequestConsumer } from '../../../src/handlers/consumers/checkPullRequest';
 import { indexPageConsumer } from '../../../src/handlers/consumers/indexPage';
 import { retryFor } from '../../../src/handlers/consumers/retry';
-import { mockRequestConfluence, mockRequestJira } from '../../helpers/forgeMocks';
+import { mockRequestBitbucket, mockRequestConfluence, mockRequestJira } from '../../helpers/forgeMocks';
 
 describe('consumer retry and error handling', () => {
   it('classifies 429 and quota errors as upstream rate limits with 120s backoff', () => {
@@ -43,5 +44,11 @@ describe('consumer retry and error handling', () => {
     mockRequestJira.mockRejectedValueOnce(new Error('429 RATE_LIMIT_EXCEEDED'));
     const briefErr = await briefConsumer({ body: { issueKey: 'PAY-1' } } as never);
     expect(briefErr).toBeInstanceOf(InvocationError);
+
+    mockRequestBitbucket.mockRejectedValueOnce(new Error('503 Service Unavailable'));
+    const prErr = await checkPullRequestConsumer({
+      body: { workspace: 'ws', repoSlug: 'lumen-payments', prId: 7 },
+    } as never);
+    expect(prErr).toBeInstanceOf(InvocationError);
   });
 });

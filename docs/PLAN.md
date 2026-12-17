@@ -122,7 +122,7 @@ Each spike is time-boxed to about 1–2 hours, produces a note in `docs/spikes/S
 | Spike | Question | How to test | Fallback if no |
 |---|---|---|---|
 | S1 | Do the Confluence and Jira installs on one site share Forge SQL? | Index a page through the Confluence trigger, then call `drift-status` from a Jira-context action | ✅ Yes (`docs/spikes/S1.md`) |
-| S2 | Can the Bitbucket install reach the decision index? (options A/C/D in §2.1) | Install in the workspace; try the shared SQL read, then the web-trigger call | Option D (repo ADRs + synced export) |
+| S2 | Can the Bitbucket install reach the decision index? (options A/C/D in §2.1) | Install in the workspace; try the shared SQL read, then the web-trigger call | ✅ Option D + static `decision-bridge` + `bitbucket/` companion app (`docs/spikes/S2.md`) |
 | S3 | Bitbucket PR events + diff fetch + PR comment as app | `avi:bitbucket:created:pullrequest` → `GET .../pullrequests/{id}/diff` → `POST .../comments` | Comment with a Bitbucket Code Insights report instead |
 | S4 | **Assignable agent**: what manifest/config lets a Rovo agent be assigned a Jira work item, and what event/payload does it get? | Check current docs + Rovo Studio; assign a test issue | Jira automation rule: "on assign to Drift user → invoke agent" |
 | S5 | **Teamwork Graph API** from Forge: which queries are available (page owner → team, issue ↔ page ↔ PR links), and what scopes? | Query one page's owner/team and one issue's related entities | Use REST: Confluence owner, Jira dev-info, Teams API |
@@ -167,14 +167,14 @@ Each spike is time-boxed to about 1–2 hours, produces a note in `docs/spikes/S
 
 | # | Task | Acceptance |
 |---|---|---|
-| 4.1 | Bitbucket install + `avi:bitbucket:created/updated:pullrequest` triggers → `drift-pr` queue | Event logged for the demo repo |
-| 4.2 | Diff fetch and **diff reducer**: drop lockfiles and generated/binary files, keep hunks with context, cap the size and summarise the rest | Unit tests on sample diffs |
-| 4.3 | PR check through the chosen §2.1 option; PR comment with findings (Markdown), deduplicated per PR + decision | A seeded "add MongoDB client" PR gets the ADR-001 conflict |
-| 4.4 | Optional **merge check / Code Insights report** (`bitbucket:mergeCheck` or reports API) showing the Drift status on the PR | Shows pass/fail on the PR |
-| 4.5 | Jira key in the PR title/branch → link the finding to the issue (for the why-chain and the Jira panel) | Finding visible on both |
-| 4.6 | MCP polish: tool descriptions tuned for coding agents; a `get-context` tool returning the decisions plus the why-chain for a path/topic | Claude Code calls it unprompted when asked to add a DB |
-| 4.7 | `docs/CODING_AGENTS.md`: copy-paste `CLAUDE.md` / Cursor rules snippet: "before committing, call drift check-change with the diff" | Verified with Claude Code |
-| 4.8 | Seed repo script: creates `lumen-payments` with 3 branches/PRs (2 conflicting, 1 clean) | `node scripts/seed.mjs bitbucket` |
+| 4.1 | Bitbucket install + `avi:bitbucket:created/updated:pullrequest` triggers → `drift-pr` queue | 🟡 Handler + `bitbucket/manifest.template.yml` built; register & install in Bitbucket to test live |
+| 4.2 | Diff fetch and **diff reducer**: drop lockfiles and generated/binary files, keep hunks with context, cap the size and summarise the rest | ✅ `src/lib/diff.ts` + unit tests |
+| 4.3 | PR check through the chosen §2.1 option; PR comment with findings (Markdown), deduplicated per PR + decision | ✅ `src/services/pullRequests.ts` + `src/services/bridge.ts` |
+| 4.4 | Optional **merge check / Code Insights report** (`bitbucket:mergeCheck` or reports API) showing the Drift status on the PR | 🟡 `mergeCheck` built (`bitbucket/`); pending Bitbucket install live check |
+| 4.5 | Jira key in the PR title/branch → link the finding to the issue (for the why-chain and the Jira panel) | ✅ `src/lib/keys.ts` + PR/Jira finding mirror & audit link |
+| 4.6 | MCP polish: tool descriptions tuned for coding agents; a `get-context` tool returning the decisions plus the why-chain for a path/topic | ✅ `get-context` action & `rovo:mcp` tool |
+| 4.7 | `docs/CODING_AGENTS.md`: copy-paste `CLAUDE.md` / Cursor rules snippet: "before committing, call drift check-change with the diff" | ✅ `docs/CODING_AGENTS.md` |
+| 4.8 | Seed repo script: creates `lumen-payments` with 3 branches/PRs (2 conflicting, 1 clean) | ✅ `demo-repo/` + `scripts/seed/bitbucket.mjs` |
 
 ---
 

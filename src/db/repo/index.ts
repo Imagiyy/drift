@@ -18,6 +18,7 @@ export {
   deleteFindingById,
   getFindingById,
   listFindings,
+  listFindingsForDecisions,
   setFindingStatus,
   getIssueCheckHash,
   upsertIssueCheckHash,

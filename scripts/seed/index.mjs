@@ -12,6 +12,7 @@
  * The Confluence space is created if missing. Re-running skips pages that exist.
  */
 import { adf, createClient, getAtlassianConfig } from './atlassian.mjs';
+import { seedBitbucket } from './bitbucket.mjs';
 import { issues } from './data/issues.mjs';
 import { pages } from './data/pages.mjs';
 
@@ -19,7 +20,7 @@ const SPACE = process.env.CONFLUENCE_SPACE ?? 'ENG';
 const PROJECT = process.env.JIRA_PROJECT ?? 'PAY';
 const what = process.argv[2] ?? 'all';
 
-const call = createClient(getAtlassianConfig());
+const call = what === 'bitbucket' ? undefined : createClient(getAtlassianConfig());
 
 async function ensureSpace() {
   const found = await call('GET', `/wiki/api/v2/spaces?keys=${SPACE}`);
@@ -67,4 +68,5 @@ async function seedIssues() {
 
 if (what === 'pages' || what === 'all') await seedPages();
 if (what === 'issues' || what === 'all') await seedIssues();
+if (what === 'bitbucket' || what === 'all') await seedBitbucket();
 console.log('Done.');

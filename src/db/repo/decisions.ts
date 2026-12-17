@@ -2,7 +2,7 @@ import { sql } from '@forge/sql';
 import { createHash } from 'node:crypto';
 import { normalizeStatementKey } from '../../lib/text';
 import { mysqlNow } from '../../lib/time';
-import type { DecisionRow, DecisionWithSource, NewDecision, PageRow } from '../../types/decision';
+import type { DecisionRow, DecisionSourceKind, DecisionWithSource, NewDecision, PageRow } from '../../types/decision';
 import { ensureSchema } from '../schema';
 
 export type { DecisionRow, DecisionWithSource, NewDecision };
@@ -26,13 +26,14 @@ export function decisionIdFor(pageId: string, sourceQuoteOrStatement: string): s
  * upserts the page row last so a crash midway leaves `content_hash` stale.
  */
 export async function replacePageDecisions(
-  page: Omit<PageRow, 'indexed_at' | 'decision_count'>,
+  page: Omit<PageRow, 'indexed_at' | 'decision_count'> & { source_kind?: DecisionSourceKind },
   decisions: NewDecision[],
 ): Promise<string[]> {
   await ensureSchema();
   const ts = mysqlNow();
   const insertedIds: string[] = [];
   const seen = new Set<string>();
+  const defaultSourceKind = page.source_kind ?? 'confluence';
 
   for (const d of decisions) {
     const keySource = d.source_quote || d.statement;
@@ -47,14 +48,15 @@ export async function replacePageDecisions(
     await sql
       .prepare(
         `INSERT INTO decisions (id, page_id, statement, rationale, scope, tags, source_quote, confidence, status, source_kind, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', 'confluence', ?)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)
          ON DUPLICATE KEY UPDATE
            statement = VALUES(statement),
            rationale = VALUES(rationale),
            scope = VALUES(scope),
            tags = VALUES(tags),
            source_quote = VALUES(source_quote),
-           confidence = VALUES(confidence)`,
+           confidence = VALUES(confidence),
+           source_kind = VALUES(source_kind)`,
       )
       .bindParams(
         id,
@@ -65,6 +67,7 @@ export async function replacePageDecisions(
         d.tags.join(',').slice(0, 512),
         d.source_quote,
         d.confidence,
+        d.source_kind ?? defaultSourceKind,
         ts,
       )
       .execute();

@@ -1,0 +1,68 @@
+import { Queue } from '@forge/events';
+import { CONFIG } from '../../config';
+import { errMessage, log } from '../../lib/log';
+import { evaluateMergeCheck } from '../../services/pullRequests';
+import type { MergeCheckEvent, PullRequestEvent } from '../../types/events';
+
+const prQueue = new Queue({ key: CONFIG.queues.pr });
+const PR_CONCURRENCY = { key: 'pr', limit: 2 };
+
+export function parsePullRequestRef(event: PullRequestEvent):
+  | {
+      workspace: string;
+      repoSlug: string;
+      prId: number;
+    }
+  | undefined {
+  const workspace = event.workspace?.slug || event.workspace?.uuid || '';
+  const repoSlug = event.repository?.slug || event.repository?.uuid || '';
+  const prId = event.pullrequest?.id;
+  if (!workspace || !repoSlug || typeof prId !== 'number' || !Number.isInteger(prId) || prId <= 0) {
+    return undefined;
+  }
+  return { workspace, repoSlug, prId };
+}
+
+export async function onPullRequestEvent(event: PullRequestEvent): Promise<void> {
+  if (event.selfGenerated) return;
+  const ref = parsePullRequestRef(event);
+  if (!ref) return;
+
+  if (
+    event.eventType === 'avi:bitbucket:created:pullrequest' ||
+    event.eventType === 'avi:bitbucket:updated:pullrequest'
+  ) {
+    await prQueue.push({
+      body: { ...ref, eventType: event.eventType },
+      delayInSeconds: 10,
+      concurrency: PR_CONCURRENCY,
+    });
+    log.info('trigger.pr.queued', { ...ref, eventType: event.eventType });
+    return;
+  }
+
+  if (event.eventType === 'avi:bitbucket:fulfilled:pullrequest') {
+    // Phase 5 will enqueue stale-doc analysis on fulfilled PRs here.
+    log.info('trigger.pr.fulfilled', {
+      ...ref,
+      mergeCommit: event.pullrequest?.mergeCommit?.hash ?? '',
+    });
+  }
+}
+
+/** Bitbucket `bitbucket:mergeCheck` handler: fast SQL read, never calls the LLM. */
+export async function mergeCheck(event: MergeCheckEvent): Promise<{ success: boolean; message: string }> {
+  const workspace = event.workspace?.slug || event.workspace?.uuid || '';
+  const repoSlug = event.repository?.slug || event.repository?.uuid || '';
+  const prId = event.pullrequest?.id;
+  if (!workspace || !repoSlug || typeof prId !== 'number' || prId <= 0) {
+    return { success: true, message: 'Drift: skipped merge check (missing PR context).' };
+  }
+
+  try {
+    return await evaluateMergeCheck(workspace, repoSlug, prId);
+  } catch (e) {
+    log.error('merge_check.failed', { workspace, repoSlug, prId, error: errMessage(e) });
+    return { success: true, message: 'Drift: merge check unavailable; check logs.' };
+  }
+}
