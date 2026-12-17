@@ -3,6 +3,7 @@ import { checkChangeAction } from '../../../src/handlers/actions/checkChange';
 import { checkIssueAction } from '../../../src/handlers/actions/checkIssue';
 import { contextBriefAction } from '../../../src/handlers/actions/contextBrief';
 import { dismissFinding } from '../../../src/handlers/actions/dismissFinding';
+import { explainWhy } from '../../../src/handlers/actions/explainWhy';
 import { findDecisions } from '../../../src/handlers/actions/findDecisions';
 import { getContext } from '../../../src/handlers/actions/getContext';
 import { indexSpace } from '../../../src/handlers/actions/indexSpace';
@@ -292,5 +293,28 @@ describe('Rovo and MCP action handlers', () => {
     } finally {
       process.env.DRIFT_BRIDGE_SECRET = prev;
     }
+  });
+
+  it('explainWhy validates target and traces decision why-chain safely', async () => {
+    expect(await explainWhy({ target: '' })).toEqual({
+      error: 'Provide a Jira issue key, pull request ref, file path, decision id, or topic.',
+    });
+
+    const d = makeDecision({
+      id: 'd-why',
+      page_id: 'p-4',
+      page_title: 'ADR-004',
+      statement: 'Billing uses Kafka events',
+    });
+    mockPrepare.mockImplementation((query = '') => {
+      const bound = {
+        execute: vi.fn(async () => (query.includes('FROM decisions') ? { rows: [d] } : { rows: [] })),
+      };
+      return { bindParams: vi.fn(() => bound), execute: bound.execute };
+    });
+
+    const res = (await explainWhy({ target: 'd-why' })) as { decisions: Array<{ id: string }>; summary: string };
+    expect(res.decisions.map((x) => x.id)).toEqual(['d-why']);
+    expect(res.summary).toContain('1 documented decision');
   });
 });

@@ -80,3 +80,52 @@ export async function listSpacePageIds(spaceKey: string, max = 1000): Promise<st
   }
   return ids.slice(0, max);
 }
+
+/** Verify whether the invoking user can view a Confluence page (`asUser()`). */
+export async function canViewPageAsUser(pageId: string): Promise<boolean> {
+  const res = await api.asUser().requestConfluence(route`/wiki/api/v2/pages/${pageId}`);
+  return res.ok;
+}
+
+/**
+ * Update a Confluence page content property used by `confluence:contentBylineItem`
+ * (`contentPropertyKey: 'drift-byline'`) so the page byline displays live counts.
+ */
+export async function updateBylineProperty(pageId: string, title: string, tooltip?: string): Promise<void> {
+  const key = 'drift-byline';
+  const existingRes = await api
+    .asApp()
+    .requestConfluence(route`/wiki/api/v2/pages/${pageId}/properties?key=${key}&limit=1`);
+  if (existingRes.status === 404) return;
+  const existing = await getJson<{
+    results?: Array<{ id: string; version?: { number?: number } }>;
+  }>(existingRes, `get property ${key}`);
+  const current = existing.results?.[0];
+  const value = { title: title.slice(0, 80), tooltip: (tooltip ?? title).slice(0, 160) };
+
+  if (current?.id) {
+    const nextVersion = (current.version?.number ?? 1) + 1;
+    const putRes = await api.asApp().requestConfluence(route`/wiki/api/v2/pages/${pageId}/properties/${current.id}`, {
+      method: 'PUT',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key, value, version: { number: nextVersion } }),
+    });
+    if (!putRes.ok) {
+      throw new Error(
+        `Confluence update property ${key} failed: ${putRes.status} ${(await putRes.text()).slice(0, 300)}`,
+      );
+    }
+    return;
+  }
+
+  const postRes = await api.asApp().requestConfluence(route`/wiki/api/v2/pages/${pageId}/properties`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ key, value }),
+  });
+  if (!postRes.ok) {
+    throw new Error(
+      `Confluence create property ${key} failed: ${postRes.status} ${(await postRes.text()).slice(0, 300)}`,
+    );
+  }
+}

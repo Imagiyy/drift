@@ -9,7 +9,9 @@ import {
   mockPrepare,
   mockRequestBitbucket,
   mockRequestConfluence,
+  mockRequestGraph,
   mockRequestJira,
+  mockRequestTeamworkGraph,
   resetForgeMocks,
 } from './helpers/forgeMocks';
 
@@ -17,6 +19,8 @@ const asClient = () => ({
   requestConfluence: mockRequestConfluence,
   requestJira: mockRequestJira,
   requestBitbucket: mockRequestBitbucket,
+  requestTeamworkGraph: mockRequestTeamworkGraph,
+  requestGraph: mockRequestGraph,
 });
 
 vi.mock('@forge/api', () => ({

@@ -54,6 +54,18 @@ export const BriefResult = z.object({
 });
 export type BriefResult = z.infer<typeof BriefResult>;
 
+export const StaleDecisionMatch = z.object({
+  decision_id: z.string(),
+  stale: z.boolean(),
+  reason: z.string().min(5).max(800),
+  confidence,
+});
+export type StaleDecisionMatch = z.infer<typeof StaleDecisionMatch>;
+
+export const StaleCheckResult = z.object({
+  results: z.array(z.unknown()).max(20),
+});
+
 /**
  * Parse an array item-by-item so one malformed entry doesn't throw away
  * every valid one. Invalid items are counted for observability.

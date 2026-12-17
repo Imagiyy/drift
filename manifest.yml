@@ -49,6 +49,15 @@ modules:
     - key: brief-consumer
       queue: drift-brief
       function: generate-brief
+    - key: stale-consumer
+      queue: drift-stale
+      function: stale-check-fn
+
+  # ── Scheduled maintenance ──
+  scheduledTrigger:
+    - key: daily-maintenance
+      function: daily-maintenance-fn
+      interval: day
 
   # ── Static inbound web trigger ──
   webtrigger:
@@ -80,6 +89,18 @@ modules:
       title: Drift
       icon: resource:icons;drift.svg
 
+  # ── Confluence byline (decision summary & stale badge) ──
+  confluence:contentBylineItem:
+    - key: drift-byline
+      title: Drift decisions
+      tooltip: View architectural decisions and staleness status for this page
+      icon: resource:icons;drift.svg
+      contentPropertyKey: drift-byline
+      resource: byline-ui
+      resolver:
+        function: byline-resolver
+      render: native
+
   # ── Rovo agent ──
   rovo:agent:
     - key: drift-agent
@@ -101,6 +122,7 @@ modules:
         - check-change
         - check-issue
         - context-brief
+        - explain-why
         - get-context
         - index-space
         - dismiss-finding
@@ -222,6 +244,19 @@ modules:
           type: string
           required: true
           description: File path, module name, Jira issue key (e.g. PAY-1), or topic.
+    - key: explain-why
+      name: Explain why (decision chain)
+      function: explain-why-fn
+      actionVerb: GET
+      description: >
+        Trace the why-chain for a Jira issue, pull request, file path, or decision
+        (PR -> issue -> Confluence design page -> decision -> owner & team).
+      inputs:
+        target:
+          title: Target
+          type: string
+          required: true
+          description: Issue key (PAY-1), PR reference, file path, decision id, or topic.
 
   # ── MCP: expose read-only tools to Claude Code, Cursor, etc. ──
   rovo:mcp:
@@ -232,6 +267,7 @@ modules:
         - check-change
         - check-issue
         - context-brief
+        - explain-why
         - get-context
         - drift-status
 
@@ -276,6 +312,16 @@ modules:
       handler: index.decisionBridge
     - key: get-context-fn
       handler: index.getContext
+    - key: stale-check-fn
+      handler: index.staleConsumer
+      timeoutSeconds: 900
+    - key: daily-maintenance-fn
+      handler: index.dailyMaintenance
+      timeoutSeconds: 300
+    - key: byline-resolver
+      handler: index.bylineResolver
+    - key: explain-why-fn
+      handler: index.explainWhy
 
 resources:
   - key: agent-prompts
@@ -284,14 +330,21 @@ resources:
     path: static/icons
   - key: issue-panel-ui
     path: src/frontend/issue-panel/index.tsx
+  - key: byline-ui
+    path: src/frontend/byline/index.tsx
 
 permissions:
   scopes:
     - read:confluence-content.summary
     - read:page:confluence
+    - write:page:confluence
     - read:space:confluence
     - read:jira-work
     - write:jira-work
+    - read:graph:user:atlassian
+    - read:graph:team:atlassian
+    - read:graph:page:confluence
+    - read:graph:issue:jira
 
 app:
   runtime:

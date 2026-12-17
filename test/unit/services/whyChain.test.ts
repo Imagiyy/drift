@@ -1,0 +1,162 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetUsersCache } from '../../../src/atlassian/users';
+import { buildWhyChain } from '../../../src/services/whyChain';
+import { makeDecision, makeFinding } from '../../helpers/factories';
+import { mockPrepare, mockRequestJira, mockRequestTeamworkGraph } from '../../helpers/forgeMocks';
+
+describe('whyChain service', () => {
+  beforeEach(() => {
+    resetUsersCache();
+  });
+
+  it('builds PR -> Issue -> Design Page -> Decision -> Owner & Team chain for a visible Jira key', async () => {
+    const dec = makeDecision({
+      id: 'dec-4',
+      page_id: 'p-4',
+      page_title: 'ADR-004: Billing and Ledger',
+      page_url: 'https://site/wiki/p-4',
+      statement: 'Billing must never call Ledger directly',
+      owner_account_id: 'acc-owner',
+    });
+    const finding = makeFinding({
+      id: 'f-1',
+      target_type: 'jira',
+      target_id: 'PAY-1',
+      decision_id: 'dec-4',
+      context: JSON.stringify({
+        repo: 'ws/lumen-payments',
+        prId: 7,
+        prTitle: 'PAY-1: Call Ledger REST API',
+        prUrl: 'https://bb/ws/lumen-payments/pull-requests/7',
+      }),
+    });
+
+    mockRequestJira
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          key: 'PAY-1',
+          fields: {
+            summary: 'Billing calls Ledger REST',
+            description: null,
+            issuetype: { name: 'Task' },
+            status: { name: 'To Do' },
+            labels: [],
+          },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => [{ object: { title: 'ADR-004 spec', url: 'https://site/wiki/p-4' } }],
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ accountId: 'acc-owner', displayName: 'Priya Nair' }),
+      });
+
+    mockRequestTeamworkGraph.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        data: {
+          cypherQuery: {
+            edges: [{ node: { columns: [{ value: { id: 'team-pay', displayName: 'Payments Core' } }] } }],
+          },
+        },
+      }),
+    });
+
+    mockPrepare.mockImplementation((query = '') => {
+      const bound = {
+        execute: vi.fn(async () => {
+          if (query.includes('FROM decisions')) return { rows: [dec] };
+          if (query.includes('FROM findings')) return { rows: [finding] };
+          if (query.includes('FROM pages')) {
+            return {
+              rows: [{ page_id: 'p-4', title: 'ADR-004', url: 'https://site/wiki/p-4', owner_account_id: 'acc-owner' }],
+            };
+          }
+          return { rows: [] };
+        }),
+      };
+      return { bindParams: vi.fn(() => bound), execute: bound.execute };
+    });
+
+    const chain = await buildWhyChain('PAY-1', { asUser: true });
+    expect(chain.decisions).toHaveLength(1);
+    expect(chain.decisions[0]).toMatchObject({
+      id: 'dec-4',
+      ownerName: 'Priya Nair',
+      teamName: 'Payments Core',
+    });
+    expect(chain.nodes.map((n) => n.kind)).toEqual(expect.arrayContaining(['issue', 'pr', 'page', 'user', 'team']));
+    expect(chain.links.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('refuses to leak decisions for a Jira issue hidden from the caller', async () => {
+    mockRequestJira.mockResolvedValueOnce({ ok: false, status: 404 });
+    mockPrepare.mockImplementation((query = '') => {
+      const bound = {
+        execute: vi.fn(async () => (query.includes('FROM decisions') ? { rows: [makeDecision()] } : { rows: [] })),
+      };
+      return { bindParams: vi.fn(() => bound), execute: bound.execute };
+    });
+
+    const chain = await buildWhyChain('SECRET-42', { asUser: true });
+    expect(chain.decisions).toEqual([]);
+    expect(chain.summary).toContain('not found or is not visible');
+  });
+
+  it('builds why-chain from PR ref and topic search queries', async () => {
+    const dec = makeDecision({
+      id: 'dec-kafka',
+      page_id: 'p-4',
+      page_title: 'ADR-004: Billing and Ledger',
+      statement: 'Billing must publish Kafka events instead of calling Ledger',
+      tags: 'billing,kafka,ledger',
+    });
+    const prFinding = makeFinding({
+      id: 'f-pr',
+      target_type: 'bitbucket-pr',
+      target_id: 'ws/lumen-payments#7',
+      decision_id: 'dec-kafka',
+      context: JSON.stringify({ prTitle: 'Fix ledger call', prUrl: 'https://bb/7', jiraKeys: ['PAY-1'] }),
+    });
+
+    mockPrepare.mockImplementation((query = '') => {
+      const bound = {
+        execute: vi.fn(async () => {
+          if (query.includes('FROM decisions')) return { rows: [dec] };
+          if (query.includes('FROM findings')) return { rows: [prFinding] };
+          if (query.includes('FROM links')) {
+            return {
+              rows: [
+                {
+                  from_kind: 'pr',
+                  from_id: 'ws/lumen-payments#7',
+                  to_kind: 'page',
+                  to_id: 'p-4',
+                  relation: 'governed_by',
+                },
+              ],
+            };
+          }
+          if (query.includes('FROM pages'))
+            return { rows: [{ page_id: 'p-4', title: 'ADR-004', owner_account_id: '' }] };
+          return { rows: [] };
+        }),
+      };
+      return { bindParams: vi.fn(() => bound), execute: bound.execute };
+    });
+
+    const prChain = await buildWhyChain('ws/lumen-payments#7');
+    expect(prChain.decisions[0]?.id).toBe('dec-kafka');
+    expect(prChain.nodes.some((n) => n.kind === 'issue' && n.id === 'PAY-1')).toBe(true);
+
+    const topicChain = await buildWhyChain('why billing kafka events');
+    expect(topicChain.decisions[0]?.id).toBe('dec-kafka');
+  });
+});

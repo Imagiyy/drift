@@ -125,7 +125,7 @@ Each spike is time-boxed to about 1–2 hours, produces a note in `docs/spikes/S
 | S2 | Can the Bitbucket install reach the decision index? (options A/C/D in §2.1) | Install in the workspace; try the shared SQL read, then the web-trigger call | ✅ Option D + static `decision-bridge` + `bitbucket/` companion app (`docs/spikes/S2.md`) |
 | S3 | Bitbucket PR events + diff fetch + PR comment as app | `avi:bitbucket:created:pullrequest` → `GET .../pullrequests/{id}/diff` → `POST .../comments` | Comment with a Bitbucket Code Insights report instead |
 | S4 | **Assignable agent**: what manifest/config lets a Rovo agent be assigned a Jira work item, and what event/payload does it get? | Check current docs + Rovo Studio; assign a test issue | Jira automation rule: "on assign to Drift user → invoke agent" |
-| S5 | **Teamwork Graph API** from Forge: which queries are available (page owner → team, issue ↔ page ↔ PR links), and what scopes? | Query one page's owner/team and one issue's related entities | Use REST: Confluence owner, Jira dev-info, Teams API |
+| S5 | **Teamwork Graph API** from Forge: which queries are available (page owner → team, issue ↔ page ↔ PR links), and what scopes? | Query one page's owner/team and one issue's related entities | ✅ `asUser().requestTeamworkGraph` + REST fallback (`docs/spikes/S5.md`) |
 | S6 | `rovo:mcp` external access works from Claude Code (admin toggle, OAuth, tool call) | `claude mcp add --transport http drift https://mcp.atlassian.com/forge/<uuid>`, call `drift-status` | Demo the MCP tools inside Rovo Studio's custom agent |
 | S7 | Rovo action `context` shape (where `accountId` and the product context live) | Log it from one action | Already handled defensively |
 | S8 | Forge LLM budget: measure the tokens and cost of indexing 6 pages and checking 8 issues | Read the `llm.call` usage logs | ✅ Verified (`docs/spikes/S8.md`) |
@@ -182,12 +182,12 @@ Each spike is time-boxed to about 1–2 hours, produces a note in `docs/spikes/S
 
 | # | Task | Acceptance |
 |---|---|---|
-| 5.1 | Teamwork Graph resolver (from S5): page → owner → team; issue ↔ page ↔ PR relationships; cached in `links` with a TTL | Findings show owner + team |
-| 5.2 | Why-chain service: given an issue/PR/file path, walk the links to the design pages and their decisions | The agent answers "why does billing publish events instead of calling ledger?" with the chain |
-| 5.3 | **Stale-doc detection**: on PR merged (`fulfilled`) or issue Done with an acknowledged conflict, mark the decision `possibly_stale` with a reason | Decision status changes; visible in the dashboard |
-| 5.4 | Stale task creation: Jira task assigned to the page owner (TWG/REST), linking the page and the PR/issue; deduplicated | One task per stale decision |
-| 5.5 | **Confluence byline** (`confluence:contentBylineItem`): "Drift: 4 decisions · 1 possibly stale" with a popup listing them | Shows on seeded pages |
-| 5.6 | Re-indexing a page clears `possibly_stale` if the page now reflects reality | Unit test |
+| 5.1 | Teamwork Graph resolver (from S5): page → owner → team; issue ↔ page ↔ PR relationships; cached in `links` with a TTL | ✅ `ownership.ts` + `links.ts` (`v006`, `v010`) + REST fallback |
+| 5.2 | Why-chain service: given an issue/PR/file path, walk the links to the design pages and their decisions | ✅ `whyChain.ts` + `explain-why` Rovo/MCP action |
+| 5.3 | **Stale-doc detection**: on PR merged (`fulfilled`) or issue Done with an acknowledged conflict, mark the decision `possibly_stale` with a reason | ✅ `staleness.ts` + `stale` queue/consumer |
+| 5.4 | Stale task creation: Jira task assigned to the page owner (TWG/REST), linking the page and the PR/issue; deduplicated | ✅ `ensureStaleDecisionTask` (`claimAudit` deduplicated) |
+| 5.5 | **Confluence byline** (`confluence:contentBylineItem`): "Drift: 4 decisions · 1 possibly stale" with a popup listing them | ✅ `byline` UI Kit + `contentPropertyKey` sync |
+| 5.6 | Re-indexing a page clears `possibly_stale` if the page now reflects reality | ✅ `replacePageDecisions` + unit test |
 
 ---
 

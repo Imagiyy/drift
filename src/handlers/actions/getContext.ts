@@ -85,4 +85,3 @@ export const getContext = (payload: ActionPayload) =>
           : `${matched.length} relevant decision(s), ${openFindings.length} related open finding(s).`,
     };
   });
-

@@ -14,6 +14,8 @@ export interface PageRow {
   content_hash: string;
   url: string;
   owner_account_id: string;
+  team_id?: string;
+  owner_team_name?: string;
   decision_count: number;
   indexed_at: string;
 }
@@ -38,6 +40,8 @@ export interface DecisionWithSource extends DecisionRow {
   page_title: string;
   page_url: string;
   owner_account_id: string;
+  team_id?: string;
+  owner_team_name?: string;
 }
 
 export interface NewDecision {

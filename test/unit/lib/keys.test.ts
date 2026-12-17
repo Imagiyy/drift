@@ -16,4 +16,3 @@ describe('extractJiraKeys', () => {
     expect(keys).toEqual(['PAY-3']);
   });
 });
-

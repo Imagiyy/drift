@@ -36,4 +36,3 @@ describe('buildPrFindingsMarkdown', () => {
     expect(md).toContain('Source: API guidelines · Finding ID: `find-456`');
   });
 });
-

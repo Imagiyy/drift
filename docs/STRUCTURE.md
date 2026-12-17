@@ -94,7 +94,7 @@ drift/
 │   │       ├── check.ts                           change vs decisions                                 [P2·A]
 │   │       ├── supersede.ts               ✅      does decision X replace decision Y?                  [P2·A]
 │   │       ├── brief.ts                   ✅      assignable-agent context brief                       [P3·B]
-│   │       └── stale.ts                   🆕      does merged change make a decision outdated?         [P5·D]
+│   │       └── stale.ts                   ✅      does merged change make a decision outdated?         [P5·D]
 │   │
 │   ├── db/
 │   │   ├── schema.ts                      ✅ (contract) append-only migrations v001…                  [I]
@@ -105,14 +105,14 @@ drift/
 │   │       ├── findings.ts                        findings table (+ bitbucket-pr, context JSON)
 │   │       ├── settings.ts                ✅      settings table (v004)                                [P2·A]
 │   │       ├── audit.ts                   ✅      audit table (v005)                                   [P2·A]
-│   │       └── links.ts                   🆕      relationship cache (v006)                            [P5·D]
+│   │       └── links.ts                   ✅      relationship cache (v006)                            [P5·D]
 │   │
 │   ├── atlassian/                                 Thin REST/GraphQL wrappers: no business logic
-│   │   ├── confluence.ts                  ✅      pages, spaces (+ byline data)
-│   │   ├── jira.ts                        ✅      issues, comments (+ create task, transitions, links) [P3·B / P5·D]
+│   │   ├── confluence.ts                  ✅      pages, spaces (+ byline property & asUser check)
+│   │   ├── jira.ts                        ✅      issues, comments (+ create task, remote links)       [P3·B / P5·D]
 │   │   ├── bitbucket.ts                   ✅      PR, diff, comments, repo ADR reads                   [P4·C]
-│   │   ├── teamworkGraph.ts               🆕      owner/team/relationship queries (from spike S5)      [P5·D]
-│   │   └── users.ts                       🆕      account id → display name (cached)                   [P5·D]
+│   │   ├── teamworkGraph.ts               ✅      owner/team/relationship queries (from spike S5)      [P5·D]
+│   │   └── users.ts                       ✅      account id → display name (cached)                   [P5·D]
 │   │
 │   ├── services/                                  Business logic. Import from atlassian/, db/, llm/, lib/
 │   │   ├── indexer.ts                     ✅      page → decisions (+ chunking, supersession)          [P2·A]
@@ -121,9 +121,9 @@ drift/
 │   │   ├── pullRequests.ts                ✅      PR check flow + comment + mergeCheck                 [P4·C]
 │   │   ├── brief.ts                       ✅      assignable-agent context brief                       [P3·B]
 │   │   ├── supersession.ts                ✅      mark older decisions superseded                      [P2·A]
-│   │   ├── staleness.ts                   🆕      possibly-stale detection + owner task               [P5·D]
-│   │   ├── ownership.ts                   🆕      decision/page → owner + team (TWG, REST fallback)    [P5·D]
-│   │   ├── whyChain.ts                    🆕      issue/PR/path → pages → decisions                    [P5·D]
+│   │   ├── staleness.ts                   ✅      possibly-stale detection + owner task               [P5·D]
+│   │   ├── ownership.ts                   ✅      decision/page → owner + team (TWG, REST fallback)    [P5·D]
+│   │   ├── whyChain.ts                    ✅      issue/PR/path → pages → decisions                    [P5·D]
 │   │   ├── settings.ts                    ✅      getSettings() with defaults + caching                [P2·A]
 │   │   └── bridge.ts                      ✅      cross-install decision access (Option D + webtrigger) [P4·C]
 │   │
@@ -140,7 +140,7 @@ drift/
 │   │   │   ├── checkIssue.ts
 │   │   │   ├── checkPullRequest.ts        ✅                                                           [P4·C]
 │   │   │   ├── brief.ts                   ✅                                                           [P3·B]
-│   │   │   └── stale.ts                   🆕                                                           [P5·D]
+│   │   │   └── stale.ts                   ✅                                                           [P5·D]
 │   │   ├── actions/                               Rovo actions = MCP tools. Return JSON, never throw.
 │   │   │   ├── shared.ts                          safely() error wrapper and input helpers
 │   │   │   ├── findDecisions.ts
@@ -150,7 +150,7 @@ drift/
 │   │   │   ├── dismissFinding.ts
 │   │   │   ├── status.ts
 │   │   │   ├── getContext.ts              ✅      decisions + findings for a topic/path/issue (MCP)    [P4·C]
-│   │   │   ├── explainWhy.ts              🆕      why-chain for an issue/PR                            [P5·D]
+│   │   │   ├── explainWhy.ts              ✅      why-chain for an issue/PR                            [P5·D]
 │   │   │   └── contextBrief.ts            ✅      brief on demand (assignable agent)                   [P3·B]
 │   │   ├── resolvers/                     ✅      @forge/resolver backends for UI Kit frontends
 │   │   │   ├── issuePanel.ts                      list/dismiss/resolve/recheck                         [P3·B]
@@ -159,16 +159,16 @@ drift/
 │   │   │   └── settings.ts                        read/write settings (admin only)                     [P6·E]
 │   │   ├── webtriggers/                   ✅
 │   │   │   └── decisionBridge.ts                  HMAC-verified static bridge sync for Bitbucket        [P4·C]
-│   │   └── scheduled/                     🆕
+│   │   └── scheduled/                     ✅
 │   │       └── maintenance.ts                     daily: refresh link cache, re-check stale, prune      [P5·D]
 │   │
 │   └── frontend/                          ✅      UI Kit (React, `render: native`)
 │       ├── shared/
 │       │   ├── components/
 │       │   │   ├── FindingCard.tsx                verdict, decision, quote, link, actions             [P3·B]
-│       │   │   ├── DecisionCard.tsx                                                                    [P5·D]
+│       │   │   ├── DecisionCard.tsx       ✅                                                           [P5·D]
 │       │   │   ├── ConfidenceBadge.tsx                                                                 [P3·B]
-│       │   │   ├── StatusLozenge.tsx              active / possibly stale / superseded                [P5·D]
+│       │   │   ├── StatusLozenge.tsx      ✅      active / possibly stale / superseded                [P5·D]
 │       │   │   └── EmptyState.tsx                                                                      [P6·E]
 │       │   └── hooks/
 │       │       └── useResolver.ts                 invoke() wrapper with loading/error state            [P3·B]
@@ -197,7 +197,7 @@ drift/
 │   ├── unit/
 │   │   ├── db/         decisions
 │   │   ├── lib/        text · json · rank · adf · time · markdown · diff · chunk · keys · hmac
-│   │   ├── services/   indexer · checker · issues · pullRequests · bridge · brief · settings · supersession
+│   │   ├── services/   indexer · checker · issues · pullRequests · bridge · brief · ownership · staleness · whyChain · settings · supersession
 │   │   └── handlers/   triggers · consumers · actions (input validation, error shapes)
 │   └── integration/
 │       ├── indexAndCheck.test.ts          🆕      page → decisions → issue → finding with fakes        [P7·F]
@@ -263,7 +263,7 @@ drift/
     │   ├── 0002-bm25-not-vectors.md
     │   ├── 0003-verbatim-quote-grounding.md
     │   └── 0004-cross-install-bridge.md
-    ├── spikes/                            ✅      S1.md, S2.md, S8.md recorded; S3–S7, S9 pending     [P1·I]
+    ├── spikes/                            ✅      S1.md, S2.md, S5.md, S8.md recorded; others pending [P1·I]
     └── images/
         ├── architecture.png               🆕
         └── demo/*.gif                     🆕
@@ -302,11 +302,11 @@ Scopes are added only by the PR that introduces the module needing them, with a 
 | v001–v003 | pages, decisions, findings | ✅ |
 | v004 | `settings` table | ✅ P2·A |
 | v005 | `audit` table | ✅ P2·A |
-| v006 | `links` table | P5·D |
+| v006 | `links` table | ✅ P5·D |
 | v007 | decisions: `status`, `stale_reason`, `stale_since`, `source_kind`, `superseded_by` | ✅ P2·A |
 | v008 | `issue_checks` table (issue text hash skip for idempotency) | ✅ P2·A |
 | v009 | findings: `context` JSON, index on `(target_type, status)` | ✅ P4·C |
-| v010 | pages: `team_id`, `owner_team_name` | P5·D |
+| v010 | pages: `team_id`, `owner_team_name` | ✅ P5·D |
 
 Pick the next free number when you add a migration, and never edit one that is already merged.
 

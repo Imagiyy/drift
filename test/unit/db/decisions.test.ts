@@ -59,5 +59,9 @@ describe('decision repository deterministic IDs and upserts', () => {
     const pruneCall = executed.find((e) => e.query.includes('DELETE FROM decisions'));
     expect(pruneCall?.query).toContain('id NOT IN (?)');
     expect(pruneCall?.args).toEqual(['p-1', ids[0]]);
+
+    const clearStaleCall = executed.find((e) => e.query.includes("status = 'active'"));
+    expect(clearStaleCall?.query).toContain("AND status = 'possibly_stale'");
+    expect(clearStaleCall?.args).toEqual(['p-1']);
   });
 });

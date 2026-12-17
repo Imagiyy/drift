@@ -59,4 +59,3 @@ CREATE INDEX idx_merchant_onboarding_country_meta
     },
   },
 ];
-

@@ -1,11 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
+import { listBylineDecisionsForUser, triggerPageReindexForUser } from '../../../src/handlers/resolvers/byline';
 import {
   listIssueFindingsForUser,
   triggerRecheckForUser,
   updateFindingStatusForUser,
 } from '../../../src/handlers/resolvers/issuePanel';
+import { dailyMaintenance } from '../../../src/handlers/scheduled/maintenance';
 import { makeDecision, makeFinding } from '../../helpers/factories';
-import { mockPrepare, mockRequestJira, queuePushes } from '../../helpers/forgeMocks';
+import {
+  mockPrepare,
+  mockRequestConfluence,
+  mockRequestJira,
+  mockRequestTeamworkGraph,
+  queuePushes,
+} from '../../helpers/forgeMocks';
 
 describe('issuePanel resolver authorization and actions', () => {
   it('blocks users who cannot view the Jira issue via asUser()', async () => {
@@ -104,5 +112,64 @@ describe('issuePanel resolver authorization and actions', () => {
         { extension: { issue: { key: 'PAY-5' } }, accountId: 'u-1' },
       ),
     ).rejects.toThrow(/does not belong to PAY-5/);
+  });
+});
+
+describe('Confluence byline resolver and daily maintenance', () => {
+  it('enforces asUser() page visibility, resolves ownership, and queues page reindex', async () => {
+    mockRequestConfluence.mockResolvedValueOnce({ ok: false, status: 403 });
+    await expect(listBylineDecisionsForUser({}, { extension: { content: { id: 'p-secret' } } })).rejects.toThrow(
+      /not found or not accessible/,
+    );
+
+    const dec = makeDecision({
+      id: 'd-1',
+      page_id: 'p-1',
+      status: 'possibly_stale',
+      stale_reason: 'PR #14 changed TTL',
+    });
+    mockRequestConfluence.mockResolvedValue({ ok: true, status: 200 });
+    mockRequestJira.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({ accountId: 'acc-1', displayName: 'Priya Nair' }),
+    });
+    mockRequestTeamworkGraph.mockResolvedValueOnce({ ok: false, status: 403 });
+    mockPrepare.mockImplementation((query = '') => {
+      const bound = {
+        execute: vi.fn(async () => {
+          if (query.includes('FROM decisions')) return { rows: [dec] };
+          if (query.includes('FROM pages'))
+            return { rows: [{ page_id: 'p-1', title: 'ADR-001', owner_account_id: 'acc-1' }] };
+          return { rows: [] };
+        }),
+      };
+      return { bindParams: vi.fn(() => bound), execute: bound.execute };
+    });
+
+    const listed = await listBylineDecisionsForUser({}, { extension: { content: { id: 'p-1' } } });
+    expect(listed.ownerName).toBe('Priya Nair');
+    expect(listed.decisions[0]).toMatchObject({ status: 'possibly_stale', staleReason: 'PR #14 changed TTL' });
+
+    const queued = await triggerPageReindexForUser({}, { extension: { contentId: 'p-1' } });
+    expect(queued).toEqual({ queued: true, pageId: 'p-1' });
+    expect(queuePushes[0]?.queueKey).toBe('drift-index');
+  });
+
+  it('prunes expired links and ensures stale decision tasks during dailyMaintenance', async () => {
+    mockPrepare.mockImplementation((query = '') => {
+      const bound = {
+        execute: vi.fn(async () => {
+          if (query.includes('DELETE FROM links')) return { rows: { affectedRows: 2 } };
+          if (query.includes('FROM pages')) return { rows: [] };
+          if (query.includes("status = 'possibly_stale'")) return { rows: [] };
+          return { rows: [] };
+        }),
+      };
+      return { bindParams: vi.fn(() => bound), execute: bound.execute };
+    });
+
+    const res = await dailyMaintenance();
+    expect(res).toEqual({ prunedLinks: 2, refreshedPages: 0, staleTasksCreated: 0 });
   });
 });

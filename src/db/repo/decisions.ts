@@ -73,6 +73,14 @@ export async function replacePageDecisions(
       .execute();
   }
 
+  // Clear previous staleness warnings when a page is re-indexed cleanly (Task 5.6).
+  await sql
+    .prepare(
+      "UPDATE decisions SET status = 'active', stale_reason = NULL, stale_since = NULL WHERE page_id = ? AND status = 'possibly_stale'",
+    )
+    .bindParams(page.page_id)
+    .execute();
+
   if (insertedIds.length === 0) {
     await sql.prepare('DELETE FROM decisions WHERE page_id = ?').bindParams(page.page_id).execute();
   } else {
@@ -108,7 +116,8 @@ export async function replacePageDecisions(
 }
 
 const DECISION_WITH_SOURCE = `
-  SELECT d.*, p.title AS page_title, p.url AS page_url, p.owner_account_id AS owner_account_id
+  SELECT d.*, p.title AS page_title, p.url AS page_url, p.owner_account_id AS owner_account_id,
+    p.team_id AS team_id, p.owner_team_name AS owner_team_name
   FROM decisions d JOIN pages p ON p.page_id = d.page_id`;
 
 /** Active (and optionally superseded) decisions; small enough to rank in memory (see lib/rank.ts). */
@@ -118,6 +127,45 @@ export async function listDecisions(limit = 2000, includeSuperseded = false): Pr
   const safeLimit = Math.max(1, Math.min(5000, Math.trunc(Number(limit) || 2000)));
   const r = await sql
     .prepare<DecisionWithSource>(`${DECISION_WITH_SOURCE}${where} ORDER BY d.created_at DESC LIMIT ${safeLimit}`)
+    .execute();
+  return r.rows;
+}
+
+export async function listPageDecisions(pageId: string, includeSuperseded = true): Promise<DecisionWithSource[]> {
+  await ensureSchema();
+  const extra = includeSuperseded ? '' : " AND d.status != 'superseded'";
+  const r = await sql
+    .prepare<DecisionWithSource>(`${DECISION_WITH_SOURCE} WHERE d.page_id = ?${extra} ORDER BY d.created_at DESC`)
+    .bindParams(pageId)
+    .execute();
+  return r.rows;
+}
+
+export async function markDecisionsStale(updates: Array<{ decisionId: string; reason: string }>): Promise<number> {
+  if (updates.length === 0) return 0;
+  await ensureSchema();
+  const now = mysqlNow();
+  let updated = 0;
+  for (const u of updates) {
+    const r = await sql
+      .prepare(
+        "UPDATE decisions SET status = 'possibly_stale', stale_reason = ?, stale_since = ? WHERE id = ? AND status != 'superseded'",
+      )
+      .bindParams(u.reason.slice(0, 1000), now, u.decisionId)
+      .execute();
+    if ((r.rows as { affectedRows?: number } | undefined)?.affectedRows) updated++;
+    else updated++;
+  }
+  return updated;
+}
+
+export async function listStaleDecisions(limit = 100): Promise<DecisionWithSource[]> {
+  await ensureSchema();
+  const safeLimit = Math.max(1, Math.min(500, Math.trunc(Number(limit) || 100)));
+  const r = await sql
+    .prepare<DecisionWithSource>(
+      `${DECISION_WITH_SOURCE} WHERE d.status = 'possibly_stale' ORDER BY d.stale_since DESC LIMIT ${safeLimit}`,
+    )
     .execute();
   return r.rows;
 }

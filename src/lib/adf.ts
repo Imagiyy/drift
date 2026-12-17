@@ -180,3 +180,36 @@ export function buildDoneConflictPromptComment(issueKey: string, conflicts: Done
     ],
   };
 }
+
+export function buildStaleDecisionTaskAdf(input: {
+  decisionStatement: string;
+  sourceQuote: string;
+  staleReason: string;
+  pageTitle: string;
+  pageUrl: string;
+  triggerRef: string;
+  triggerUrl?: string;
+}): object {
+  const triggerNodes = input.triggerUrl ? [link(input.triggerRef, input.triggerUrl)] : [text(input.triggerRef)];
+
+  return {
+    type: 'doc',
+    version: 1,
+    content: [
+      {
+        type: 'panel',
+        attrs: { panelType: 'warning' },
+        content: [para(strong('Possibly stale decision detected by Drift')), para(text(input.staleReason))],
+      },
+      para(strong('Decision: '), text(input.decisionStatement)),
+      ...(input.sourceQuote ? [{ type: 'blockquote', content: [para(text(input.sourceQuote))] }] : []),
+      para(strong('Source Confluence page: '), link(input.pageTitle, input.pageUrl)),
+      para(strong('Triggered by shipped work: '), ...triggerNodes),
+      para(
+        text(
+          'Please review and update the Confluence decision page if this convention intentionally changed. Re-indexing the updated page clears the possibly stale flag automatically.',
+        ),
+      ),
+    ],
+  };
+}

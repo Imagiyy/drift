@@ -25,8 +25,8 @@ Drift is built on Atlassian Forge and uses Atlassian-hosted LLMs, so no data lea
 | Jira issue panel, re-check, comment modes | ✅ panel & re-check built · comment mode backend only (UI in Phase 6) |
 | Assignable agent: context brief on assignment | 🟡 built (`context-brief` + trigger); Spike S4 live check pending |
 | Bitbucket PR checks, PR comments, merge check | 🟡 PR check flow, diff reducer, Option D bridge, `bitbucket/` companion app & seed built; live Bitbucket install pending |
-| Teamwork Graph ownership and the why-chain | 🔜 Phase 5 |
-| Stale-doc detection + owner tasks + Confluence byline | 🔜 Phase 5 |
+| Teamwork Graph ownership and the why-chain | ✅ built (`ownership.ts`, `whyChain.ts`, `explain-why`, `links` cache + REST fallback) |
+| Stale-doc detection + owner tasks + Confluence byline | ✅ built (`staleness.ts`, `byline` UI Kit, `dailyMaintenance`, re-index clears `possibly_stale`) |
 | Decision registry dashboard, settings, onboarding | 🔜 Phase 6 |
 | Security/cost review, Marketplace listing | 🔜 Phases 7–8 |
 

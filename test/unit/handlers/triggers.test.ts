@@ -37,7 +37,7 @@ describe('Jira trigger filters', () => {
     ).toBe(true);
   });
 
-  it('detects Done status transitions and enqueues done-prompt check', async () => {
+  it('detects Done status transitions and enqueues done-prompt and stale checks', async () => {
     const ev = makeEvent('issue', {
       eventType: 'avi:jira:updated:issue',
       issue: { key: 'PAY-9', fields: { status: { name: 'Done', statusCategory: { key: 'done' } } } },
@@ -45,9 +45,11 @@ describe('Jira trigger filters', () => {
     });
     expect(isDoneTransitionEvent(ev)).toBe(true);
     await onIssueEvent(ev);
-    expect(queuePushes).toHaveLength(1);
+    expect(queuePushes).toHaveLength(2);
     expect(queuePushes[0]?.queueKey).toBe('drift-check');
     expect(queuePushes[0]?.events[0]).toMatchObject({ body: { issueKey: 'PAY-9', mode: 'done-prompt' } });
+    expect(queuePushes[1]?.queueKey).toBe('drift-stale');
+    expect(queuePushes[1]?.events[0]).toMatchObject({ body: { kind: 'issue-done', issueKey: 'PAY-9' } });
   });
 
   it('detects Drift agent assignment without firing on unrelated automation bots', async () => {
@@ -132,6 +134,18 @@ describe('Bitbucket PR triggers and merge check', () => {
     expect(queuePushes[0]?.events[0]).toMatchObject({
       body: { workspace: 'ws', repoSlug: 'lumen-payments', prId: 4 },
       delayInSeconds: 10,
+    });
+
+    await onPullRequestEvent({
+      eventType: 'avi:bitbucket:fulfilled:pullrequest',
+      workspace: { slug: 'ws' },
+      repository: { slug: 'lumen-payments' },
+      pullrequest: { id: 4, mergeCommit: { hash: 'deadbeef' } },
+    });
+    expect(queuePushes).toHaveLength(2);
+    expect(queuePushes[1]?.queueKey).toBe('drift-stale');
+    expect(queuePushes[1]?.events[0]).toMatchObject({
+      body: { kind: 'pr-merged', workspace: 'ws', repoSlug: 'lumen-payments', prId: 4, mergeCommit: 'deadbeef' },
     });
   });
 

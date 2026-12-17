@@ -4,10 +4,12 @@ import type { IssueEvent } from '../../types/events';
 
 const checkQueue = new Queue({ key: CONFIG.queues.check });
 const briefQueue = new Queue({ key: CONFIG.queues.brief });
+const staleQueue = new Queue({ key: CONFIG.queues.stale });
 
 // Keep LLM concurrency low so bursts stay under Forge LLM rate limits.
 const CHECK_CONCURRENCY = { key: 'check', limit: 3 };
 const BRIEF_CONCURRENCY = { key: 'brief', limit: 2 };
+const STALE_CONCURRENCY = { key: 'stale', limit: 2 };
 const WATCHED_FIELDS = new Set(['summary', 'description', 'labels']);
 
 export function issueEventNeedsCheck(event: IssueEvent): boolean {
@@ -45,6 +47,11 @@ export async function onIssueEvent(event: IssueEvent): Promise<void> {
       body: { issueKey, mode: 'done-prompt' },
       delayInSeconds: 10,
       concurrency: CHECK_CONCURRENCY,
+    });
+    await staleQueue.push({
+      body: { kind: 'issue-done', issueKey },
+      delayInSeconds: 20,
+      concurrency: STALE_CONCURRENCY,
     });
   }
 }

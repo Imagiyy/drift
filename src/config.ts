@@ -25,11 +25,16 @@ export const CONFIG = {
   maxPrDiffFiles: 25,
   /** Max total lines kept in reduced PR diffs before capping. */
   maxPrDiffLines: 1200,
+  /** TTL for cached Teamwork Graph / REST relationship and ownership links (24 hours). */
+  linkCacheTtlSeconds: 86_400,
+  /** Minimum confidence for flagging a decision as possibly stale. */
+  minStaleConfidence: 0.75,
   queues: {
     migrations: 'drift-migrations',
     index: 'drift-index',
     check: 'drift-check',
     brief: 'drift-brief',
     pr: 'drift-pr',
+    stale: 'drift-stale',
   },
 } as const;

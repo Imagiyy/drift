@@ -45,4 +45,3 @@ export function extractJiraKeys(inputs: Array<string | undefined | null>, allowe
 
   return out;
 }
-

@@ -18,6 +18,13 @@ export function makeDecision(
     page_title: overrides.page_title ?? 'Architecture',
     page_url: overrides.page_url ?? 'https://x.atlassian.net/wiki/p1',
     owner_account_id: overrides.owner_account_id ?? '',
+    status: overrides.status,
+    stale_reason: overrides.stale_reason,
+    stale_since: overrides.stale_since,
+    source_kind: overrides.source_kind,
+    superseded_by: overrides.superseded_by,
+    team_id: overrides.team_id,
+    owner_team_name: overrides.owner_team_name,
   };
 }
 
@@ -34,6 +41,7 @@ export function makeFinding(overrides: Partial<FindingRow> = {}): FindingRow {
     confidence: overrides.confidence ?? 0.86,
     status: overrides.status ?? 'open',
     resolved_by: overrides.resolved_by ?? '',
+    context: overrides.context ?? null,
     created_at: overrides.created_at ?? '2026-12-16 00:00:00',
   };
 }

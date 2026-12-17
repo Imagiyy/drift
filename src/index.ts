@@ -9,6 +9,7 @@ export { indexPageConsumer } from './handlers/consumers/indexPage';
 export { checkIssueConsumer } from './handlers/consumers/checkIssue';
 export { checkPullRequestConsumer } from './handlers/consumers/checkPullRequest';
 export { briefConsumer } from './handlers/consumers/brief';
+export { staleConsumer } from './handlers/consumers/stale';
 
 export { findDecisions } from './handlers/actions/findDecisions';
 export { checkChangeAction } from './handlers/actions/checkChange';
@@ -17,7 +18,10 @@ export { indexSpace } from './handlers/actions/indexSpace';
 export { dismissFinding } from './handlers/actions/dismissFinding';
 export { driftStatus } from './handlers/actions/status';
 export { contextBriefAction } from './handlers/actions/contextBrief';
+export { explainWhy } from './handlers/actions/explainWhy';
 export { getContext } from './handlers/actions/getContext';
 
 export { issuePanelResolver } from './handlers/resolvers/issuePanel';
+export { bylineResolver } from './handlers/resolvers/byline';
 export { decisionBridge } from './handlers/webtriggers/decisionBridge';
+export { dailyMaintenance } from './handlers/scheduled/maintenance';

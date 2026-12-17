@@ -53,4 +53,3 @@ export async function decisionBridge(req: StaticWebTriggerRequest): Promise<Stat
     return { outputKey: 'bad-request' };
   }
 }
-

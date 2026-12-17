@@ -76,4 +76,3 @@ describe('diff parser & reducer', () => {
     expect(reduced.text).toContain('... [diff hunk truncated]');
   });
 });
-

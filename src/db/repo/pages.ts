@@ -10,6 +10,21 @@ export async function getPage(pageId: string): Promise<PageRow | undefined> {
   return r.rows[0];
 }
 
+export async function listPages(limit = 500): Promise<PageRow[]> {
+  await ensureSchema();
+  const safeLimit = Math.max(1, Math.min(2000, Math.trunc(Number(limit) || 500)));
+  const r = await sql.prepare<PageRow>(`SELECT * FROM pages ORDER BY indexed_at DESC LIMIT ${safeLimit}`).execute();
+  return r.rows;
+}
+
+export async function updatePageTeam(pageId: string, teamId: string, ownerTeamName: string): Promise<void> {
+  await ensureSchema();
+  await sql
+    .prepare('UPDATE pages SET team_id = ?, owner_team_name = ? WHERE page_id = ?')
+    .bindParams(teamId.slice(0, 128), ownerTeamName.slice(0, 255), pageId)
+    .execute();
+}
+
 export async function deletePage(pageId: string): Promise<void> {
   await ensureSchema();
   await sql.prepare('DELETE FROM decisions WHERE page_id = ?').bindParams(pageId).execute();

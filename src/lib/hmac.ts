@@ -37,4 +37,3 @@ export function verifyHmacSignature(input: VerifyHmacInput): boolean {
   if (a.length !== b.length) return false;
   return timingSafeEqual(a, b);
 }
-

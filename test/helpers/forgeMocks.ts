@@ -36,6 +36,8 @@ export const mockChat = vi.fn();
 export const mockRequestConfluence = vi.fn();
 export const mockRequestJira = vi.fn();
 export const mockRequestBitbucket = vi.fn();
+export const mockRequestTeamworkGraph = vi.fn();
+export const mockRequestGraph = vi.fn();
 export const mockExecuteRaw = vi.fn(async (): Promise<{ rows: unknown[] }> => ({ rows: [] }));
 export const mockPrepare = vi.fn((_query?: string) => {
   const bound = {
@@ -58,6 +60,8 @@ export function resetForgeMocks(): void {
   mockRequestConfluence.mockReset();
   mockRequestJira.mockReset();
   mockRequestBitbucket.mockReset();
+  mockRequestTeamworkGraph.mockReset();
+  mockRequestGraph.mockReset();
   mockExecuteRaw.mockClear();
   mockPrepare.mockClear();
   mockMigrationRunner.enqueue.mockClear();

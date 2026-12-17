@@ -5,7 +5,9 @@ import { evaluateMergeCheck } from '../../services/pullRequests';
 import type { MergeCheckEvent, PullRequestEvent } from '../../types/events';
 
 const prQueue = new Queue({ key: CONFIG.queues.pr });
+const staleQueue = new Queue({ key: CONFIG.queues.stale });
 const PR_CONCURRENCY = { key: 'pr', limit: 2 };
+const STALE_CONCURRENCY = { key: 'stale', limit: 2 };
 
 export function parsePullRequestRef(event: PullRequestEvent):
   | {
@@ -42,11 +44,13 @@ export async function onPullRequestEvent(event: PullRequestEvent): Promise<void>
   }
 
   if (event.eventType === 'avi:bitbucket:fulfilled:pullrequest') {
-    // Phase 5 will enqueue stale-doc analysis on fulfilled PRs here.
-    log.info('trigger.pr.fulfilled', {
-      ...ref,
-      mergeCommit: event.pullrequest?.mergeCommit?.hash ?? '',
+    const mergeCommit = event.pullrequest?.mergeCommit?.hash ?? '';
+    await staleQueue.push({
+      body: { kind: 'pr-merged', ...ref, mergeCommit },
+      delayInSeconds: 10,
+      concurrency: STALE_CONCURRENCY,
     });
+    log.info('trigger.pr.fulfilled', { ...ref, mergeCommit });
   }
 }
 

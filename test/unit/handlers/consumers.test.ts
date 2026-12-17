@@ -5,6 +5,7 @@ import { checkIssueConsumer } from '../../../src/handlers/consumers/checkIssue';
 import { checkPullRequestConsumer } from '../../../src/handlers/consumers/checkPullRequest';
 import { indexPageConsumer } from '../../../src/handlers/consumers/indexPage';
 import { retryFor } from '../../../src/handlers/consumers/retry';
+import { staleConsumer } from '../../../src/handlers/consumers/stale';
 import { mockRequestBitbucket, mockRequestConfluence, mockRequestJira } from '../../helpers/forgeMocks';
 
 describe('consumer retry and error handling', () => {
@@ -50,5 +51,11 @@ describe('consumer retry and error handling', () => {
       body: { workspace: 'ws', repoSlug: 'lumen-payments', prId: 7 },
     } as never);
     expect(prErr).toBeInstanceOf(InvocationError);
+
+    mockRequestBitbucket.mockRejectedValueOnce(new Error('429 RATE_LIMIT_EXCEEDED'));
+    const staleErr = await staleConsumer({
+      body: { kind: 'pr-merged', workspace: 'ws', repoSlug: 'lumen-payments', prId: 7 },
+    } as never);
+    expect(staleErr).toBeInstanceOf(InvocationError);
   });
 });

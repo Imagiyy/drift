@@ -8,6 +8,7 @@ import { completeJson } from '../llm/client';
 import { EXTRACT_SYSTEM, extractUser } from '../llm/prompts';
 import { ExtractedDecision, ExtractionResult, parseEach } from '../llm/schemas';
 import { getSettings } from './settings';
+import { syncPageByline } from './staleness';
 import { detectAndMarkSupersessions } from './supersession';
 import type { DecisionSourceKind, IndexOutcome } from '../types/decision';
 
@@ -110,6 +111,9 @@ export async function indexDocument(input: {
     decisions: kept.length,
     rejected,
   });
+  if ((input.sourceKind ?? 'confluence') === 'confluence') {
+    await syncPageByline(input.pageId);
+  }
   return { status: 'indexed', decisions: kept.length, rejected };
 }
 
