@@ -18,8 +18,8 @@ Drift is built on Atlassian Forge and uses Atlassian-hosted LLMs, so no data lea
 |---|---|
 | Decision extraction from Confluence (grounded, verbatim-quote verified) | ✅ built |
 | Jira issue checks with cited comments | ✅ built |
-| Rovo agent "Drift" + 6 actions | ✅ built |
-| MCP tools for coding agents (`rovo:mcp`) | ✅ built (`find-decisions`, `check-change`, `check-issue`, `context-brief`, `get-context`, `drift-status`) |
+| Rovo agent "Drift" + 8 actions | ✅ built (`prompts/agent.md`, 8 Rovo actions incl. `explain-why`, `get-context`, `context-brief`) |
+| MCP tools for coding agents (`rovo:mcp`) | ✅ built (`find-decisions`, `check-change`, `check-issue`, `context-brief`, `explain-why`, `get-context`, `drift-status`) |
 | Dismiss / resolve findings, with dismissed decisions down-weighted | ✅ built (Rovo + Jira issue panel) |
 | Evaluation harness (precision/recall on a golden set) | 🟡 pipeline test built (15 pages · 25 issues; live LLM eval pending) |
 | Jira issue panel, re-check, comment modes | ✅ built (`jira:issuePanel`, re-check polling, `jira:adminPage` comment mode & settings UI) |
@@ -28,31 +28,13 @@ Drift is built on Atlassian Forge and uses Atlassian-hosted LLMs, so no data lea
 | Teamwork Graph ownership and the why-chain | ✅ built (`ownership.ts`, `whyChain.ts`, `explain-why`, `links` cache + REST fallback) |
 | Stale-doc detection + owner tasks + Confluence byline | ✅ built (`staleness.ts`, `byline` UI Kit, `dailyMaintenance`, re-index clears `possibly_stale`) |
 | Decision registry dashboard, settings, onboarding | ✅ built (`confluence:globalPage` dashboard + KPIs + table + onboarding, `jira:adminPage` settings) |
-| Security/cost review, Marketplace listing | ✅ Security (`docs/SECURITY.md`) & Cost (`docs/COST.md`) reviews done · Marketplace listing in Phase 8 |
+| Security/cost review, Marketplace listing | ✅ Security (`docs/SECURITY.md`), Cost (`docs/COST.md`), Marketplace & Devpost drafts ready · live video/deploy pending |
 
 The full plan is in [`docs/PLAN.md`](docs/PLAN.md).
 
 ## Architecture
 
-```
-Confluence page created/updated ──trigger──▶ drift-index queue ──▶ indexPage
-                                                                    │ fetch page (REST v2)
-                                                                    │ storage → text, hash (skip unchanged)
-                                                                    │ LLM extract (Haiku) → zod validate
-                                                                    │ verify every quote exists in page
-                                                                    ▼
-                                                              Forge SQL: pages, decisions
-                                                                    ▲
-Jira issue created/edited ──trigger──▶ drift-check queue ──▶ checkIssue
-                                                                    │ BM25 top-k candidate decisions
-                                                                    │ LLM check (Sonnet) → zod validate
-                                                                    │ drop unknown ids / low confidence / already reported
-                                                                    ▼
-                                                     Jira comment (ADF) + findings table
-
-Rovo agent "Drift" ─┐
-MCP clients ────────┴──▶ actions: find-decisions · check-change · check-issue · index-space · dismiss-finding · drift-status
-```
+See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the full architecture, [`bitbucket/`](bitbucket/README.md) cross-install design, and Forge SQL tables.
 
 ### Design choices
 

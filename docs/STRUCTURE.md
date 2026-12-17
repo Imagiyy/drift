@@ -25,10 +25,10 @@ drift/
 │   ├── workflows/
 │   │   ├── ci.yml                         ✅      typecheck + lint + tests on every push/PR           [F]
 │   │   └── eval.yml                       ✅      manual: runs eval harness, uploads report artifact   [P2·A]
-│   ├── pull_request_template.md           🆕      summary, phase/task ids, test evidence, screenshots  [I]
+│   ├── pull_request_template.md           ✅      summary, phase/task ids, test evidence, screenshots  [I]
 │   └── ISSUE_TEMPLATE/
-│       ├── bug.md                         🆕                                                           [I]
-│       └── task.md                        🆕      one PLAN.md task per issue                           [I]
+│       ├── bug.md                         ✅                                                           [I]
+│       └── task.md                        ✅      one PLAN.md task per issue                           [I]
 │
 ├── .husky/
 │   └── pre-commit                         ✅      format + typecheck + lint + test + manifest lint  [P7·F]
@@ -37,9 +37,9 @@ drift/
 ├── AGENTS.md                              ✅      agent rules for any tool (Gemini, Cursor): commands,
 │                                                  conventions, contracts, "read PLAN + STRUCTURE first" [I]
 ├── README.md                              ✅                                                           [I]
-├── CHANGELOG.md                           🆕      Keep a Changelog format                              [P8·I]
-├── CONTRIBUTING.md                        🆕      branch/worktree flow, PR rules, how to deploy        [I]
-├── LICENSE                                🆕      MIT                                                  [I]
+├── CHANGELOG.md                           ✅      Keep a Changelog format                              [P8·I]
+├── CONTRIBUTING.md                        ✅      branch/worktree flow, PR rules, how to deploy        [I]
+├── LICENSE                                ✅      MIT                                                  [I]
 ├── manifest.yml                           ✅ (contract) all Forge modules, scopes, app id             [I]
 ├── package.json                           ✅      scripts: check, test, lint, eval, seed, deploy       [I]
 ├── package-lock.json                      ✅
@@ -221,8 +221,8 @@ drift/
 │   │   │   ├── issues.mjs                         Jira issues with `expect` labels
 │   │   │   └── pullRequests.mjs           ✅      branch → patch → expected verdict                   [P4·C]
 │   │   ├── bitbucket.mjs                  ✅      create repo, push demo-repo/, open PRs              [P4·C]
-│   │   └── reset.mjs                      🆕      delete seeded content and reseed                     [P8·I]
-│   └── release.mjs                        🆕      bump version, changelog, tag                         [P8·I]
+│   │   └── reset.mjs                      ✅      delete seeded content and reseed                     [P8·I]
+│   └── release.mjs                        ✅      bump version, check, print release tag steps         [P8·I]
 
 ├── bitbucket/                             ✅      Companion Bitbucket Forge app (S2 isolation)       [P4·C]
 │   ├── README.md                                  register, deploy & install instructions
@@ -240,30 +240,30 @@ drift/
 │       ├── 02-add-mongodb-onboarding.patch            (conflict: ADR-001)
 │       └── 03-jsonb-country-fields.patch              (clean control)
 │
-├── marketplace/                           🆕      Listing assets                                       [P8·I]
+├── marketplace/                           ✅      Listing assets                                       [P8·I]
 │   ├── listing.md                                 name, tagline, summary, highlights, description
 │   ├── privacy-policy.md                          published via GitHub Pages
 │   ├── security-self-assessment.md
-│   └── screenshots/                               1–5 PNGs, 1840×900
+│   └── screenshots/                               1–5 PNGs, 1840×900 (checklist in README.md)
 │
 └── docs/
     ├── PLAN.md                            ✅      phases, lanes, schedule
     ├── STRUCTURE.md                       ✅      this file
     ├── FORGE_REFERENCE.md                 ✅      verified Forge API facts: agents use this, not memory
     ├── LANE_PROMPTS.md                    ✅      copy-paste kick-off prompt per lane
-    ├── DEVPOST.md                         🆕      submission write-up draft                            [P8·I]
-    ├── ARCHITECTURE.md                    🆕      diagrams, data flow, §2.1 decision        [P8·I]
-    ├── DEMO.md                            🆕      demo script + reset checklist                         [P8·I]
+    ├── DEVPOST.md                         ✅      submission write-up draft                            [P8·I]
+    ├── ARCHITECTURE.md                    ✅      diagrams, data flow, §2.1 decision                   [P8·I]
+    ├── DEMO.md                            ✅      demo script + reset checklist                         [P8·I]
     ├── CODING_AGENTS.md                   ✅      MCP setup + CLAUDE.md/Cursor rules snippet           [P4·C]
     ├── SECURITY.md                        ✅      threat model + review results + FSRT/OpenGrep      [P7·F]
     ├── COST.md                            ✅      measured LLM/invocation costs + controls           [P7·F]
     ├── EVAL.md                            ✅      latest eval results + methodology                    [P2·A]
-    ├── adr/                               🆕      Drift's OWN decisions (Drift can index itself!)
+    ├── adr/                               ✅      Drift's OWN decisions (Drift can index itself!)
     │   ├── 0001-forge-llm-over-external-api.md
     │   ├── 0002-bm25-not-vectors.md
     │   ├── 0003-verbatim-quote-grounding.md
     │   └── 0004-cross-install-bridge.md
-    ├── spikes/                            ✅      S1.md, S2.md, S5.md, S8.md recorded; others pending [P1·I]
+    ├── spikes/                            ✅      S1, S2, S5, S8, S9 recorded; S3, S4, S6, S7 pending [P1·I]
     └── images/
         ├── architecture.png               🆕
         └── demo/*.gif                     🆕

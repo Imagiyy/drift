@@ -129,7 +129,7 @@ Each spike is time-boxed to about 1–2 hours, produces a note in `docs/spikes/S
 | S6 | `rovo:mcp` external access works from Claude Code (admin toggle, OAuth, tool call) | `claude mcp add --transport http drift https://mcp.atlassian.com/forge/<uuid>`, call `drift-status` | Demo the MCP tools inside Rovo Studio's custom agent |
 | S7 | Rovo action `context` shape (where `accountId` and the product context live) | Log it from one action | Already handled defensively |
 | S8 | Forge LLM budget: measure the tokens and cost of indexing 6 pages and checking 8 issues | Read the `llm.call` usage logs | ✅ Verified (`docs/spikes/S8.md`) |
-| S9 | Runs on Atlassian eligibility of the final architecture (no egress) | `forge eligibility` / developer console | Accept the loss if C is required; document why |
+| S9 | Runs on Atlassian eligibility of the final architecture (no egress) | `forge eligibility` / developer console | ✅ Eligible (`2.2.0` checked, `docs/spikes/S9.md`) |
 
 **Exit criteria:** every spike has a decision recorded, and §2.1 has its final option chosen.
 
@@ -220,14 +220,14 @@ Each spike is time-boxed to about 1–2 hours, produces a note in `docs/spikes/S
 
 | # | Task | Acceptance |
 |---|---|---|
-| 8.1 | `forge deploy -e production`; install production on the demo site | Done |
-| 8.2 | Marketplace listing: name, tagline, description, 3–5 screenshots, icon, privacy policy (GitHub page), data-residency/Runs-on-Atlassian notes, support contact, security self-assessment | Submitted for review **by day 5** |
-| 8.3 | Docs: README (done), ARCHITECTURE.md with the diagram image, SECURITY.md, COST.md, CODING_AGENTS.md, CHANGELOG | Done |
-| 8.4 | Demo site reset script: wipe + reseed in one command so judges can try it | `node scripts/seed.mjs reset` |
-| 8.5 | **Demo video ≤ 3 min** (script in §5); record at 1080p, captions, no dead air | Uploaded |
-| 8.6 | Devpost write-up: problem, what it does, how it's built, challenges, what's next, the bonus tracks claimed with evidence for each | Submitted |
-| 8.7 | Make the GitHub repo public; tag `v1.0.0` | Done |
-| 8.8 | Submit **at least 6 hours before the deadline** | ✅ |
+| 8.1 | `forge deploy -e production`; install production on the demo site | 🟡 Pending live production deploy by integrator |
+| 8.2 | Marketplace listing: name, tagline, description, 3–5 screenshots, icon, privacy policy (GitHub page), data-residency/Runs-on-Atlassian notes, support contact, security self-assessment | 🟡 Listing/privacy/security drafts ready (`marketplace/`); screenshots & submit pending |
+| 8.3 | Docs: README (done), ARCHITECTURE.md with the diagram image, SECURITY.md, COST.md, CODING_AGENTS.md, CHANGELOG | ✅ All docs + ADRs + `CHANGELOG.md` complete |
+| 8.4 | Demo site reset script: wipe + reseed in one command so judges can try it | ✅ `node --env-file=.env scripts/seed/index.mjs reset` |
+| 8.5 | **Demo video ≤ 3 min** (script in §5); record at 1080p, captions, no dead air | 🟡 Script & checklist ready (`docs/DEMO.md`); recording pending |
+| 8.6 | Devpost write-up: problem, what it does, how it's built, challenges, what's next, the bonus tracks claimed with evidence for each | 🟡 Draft ready (`docs/DEVPOST.md`); Devpost submission pending |
+| 8.7 | Make the GitHub repo public; tag `v1.0.0` | 🟡 `scripts/release.mjs` ready; repo visibility & `v1.0.0` tag pending |
+| 8.8 | Submit **at least 6 hours before the deadline** | ☐ Pending final recording & live deploy |
 
 ---
 
