@@ -35,7 +35,7 @@ Strict one-way dependencies keep business logic testable completely offline:
 
 - **`src/lib/`**: Pure deterministic modules with zero `@forge/*` dependencies (HTML/ADF conversion, chunking, BM25 ranking, diff noise reducer, Jira key extraction, HMAC verification, ADF/Markdown builders, time/JSON helpers).
 - **`src/atlassian/`**: Thin product REST & Teamwork Graph wrappers (`confluence.ts`, `jira.ts`, `bitbucket.ts`, `teamworkGraph.ts`, `users.ts`).
-- **`src/db/`**: Append-only MySQL migrations (`v001`–`v010` in `src/db/schema.ts`) and parameterised repositories (`src/db/repo/*`).
+- **`src/db/`**: Append-only MySQL migrations (`v001`–`v012` in `src/db/schema.ts`, probed via standard `SELECT` on `SELECT name FROM __migrations` before invoking DDL `migrationRunner.run()`) and parameterised repositories (`src/db/repo/*`).
 - **`src/llm/`**: `@forge/llm` wrapper (`client.ts`), XML-fenced prompt builders (`prompts/*`), and Zod output schemas (`schemas.ts`).
 
 ## Cross-Product Data Decision (§2.1 / Spike S2)
@@ -52,5 +52,5 @@ Therefore, Drift isolates the site app (`manifest.yml`) and the Bitbucket compan
 1. **Verbatim Quote Grounding:** Extracted decisions must pass `quoteAppearsIn(source_quote, pageText)` and reference real decision IDs (while AI-generated statement/explanation prose remains advisory). Decision IDs hash `pageId + normalised source_quote`, preserving dismissals, links, and supersession flags across unrelated page edits.
 2. **Citation Grounding:** Checker & staleness outputs are dropped unless `decision_id` matches an existing candidate row and meets confidence thresholds.
 3. **Atomic Idempotency:** Claim-first `INSERT IGNORE` primary keys (`claimFinding`, `claimAudit`) and content hashes (`pages.content_hash`, `issue_checks.content_hash`) guarantee retries never post duplicate Jira/PR comments or stale-owner tasks.
-4. **Fail-Closed AuthZ & Warm-Container Isolation:** Settings always read directly from tenant-scoped Forge SQL (no module cache), migration readiness is keyed by `installationAri.installationId`, Confluence space+page visibility (`asUser()`) and `dismiss-finding` fail closed on restricted or inaccessible targets.
+4. **Fail-Closed AuthZ & Warm-Container Isolation:** Settings always read directly from tenant-scoped Forge SQL (no module cache), migration readiness is keyed by `installationAri.installationId`, Confluence space+page visibility (`asUser()`), Jira (`getIssue(..., true)`), Bitbucket PRs (`canViewPullRequestAsUser`), dashboard/status metrics, `issue-panel`, and `dismiss-finding` fail closed on restricted or inaccessible targets. XML prompt-boundary tags inside untrusted page/issue/diff content are neutralized (`sanitizePromptText`).
 

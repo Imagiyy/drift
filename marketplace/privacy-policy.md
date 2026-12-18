@@ -20,7 +20,7 @@ Drift is built exclusively on the **Atlassian Forge** platform and qualifies for
 
 ## 4. Data Retention & Deletion
 - Uninstalling Drift from an Atlassian site permanently removes its Forge installation storage under Atlassian Forge's lifecycle guarantees.
-- Deleting or trashing a Confluence page automatically removes its indexed decisions on the next event trigger or re-index.
+- Archiving, restoring, or moving a Confluence page triggers automatic index synchronization; deleted or trashed Confluence pages are purged from Drift storage during scheduled daily maintenance or upon explicit page re-index.
 
 ## 5. Contact
 For privacy or data deletion questions, open an issue at <https://github.com/Imagiyy/drift/issues>.

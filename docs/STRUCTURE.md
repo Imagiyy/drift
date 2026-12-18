@@ -131,7 +131,7 @@ drift/
 │   ├── handlers/                          ✅      split from events.ts / actions.ts                    [P2.0·I]
 │   │   ├── triggers/                              Thin: validate event → enqueue. Never call the LLM here.
 │   │   │   ├── lifecycle.ts                       installed/upgraded → migrations
-│   │   │   ├── confluence.ts                      page created/updated (+ deleted)
+│   │   │   ├── confluence.ts                      page created/updated/archived/restored/unarchived/moved
 │   │   │   ├── jira.ts                            issue created/updated/assigned/transitioned          [P3·B]
 │   │   │   └── bitbucket.ts               ✅      PR created/updated/fulfilled + mergeCheck            [P4·C]
 │   │   ├── consumers/                             Queue workers (≤ 900 s). Return InvocationError to retry.
