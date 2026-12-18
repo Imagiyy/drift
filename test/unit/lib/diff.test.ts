@@ -75,4 +75,27 @@ describe('diff parser & reducer', () => {
     expect(reduced.droppedFiles).toEqual([{ path: 'src/b.ts', reason: 'truncated' }]);
     expect(reduced.text).toContain('... [diff hunk truncated]');
   });
+
+  it('parses file paths with spaces and prevents one giant file from starving later files', () => {
+    const giantAndSmall = [
+      'diff --git a/src/my folder/giant file.ts b/src/my folder/giant file.ts',
+      '--- a/src/my folder/giant file.ts',
+      '+++ b/src/my folder/giant file.ts',
+      '@@ -1 +1,40 @@',
+      ...Array.from({ length: 40 }, (_, i) => `+giant line ${i}`),
+      'diff --git a/src/billing client.ts b/src/billing client.ts',
+      '--- a/src/billing client.ts',
+      '+++ b/src/billing client.ts',
+      '@@ -1 +1,2 @@',
+      '+export const callLedger = () => fetch("http://ledger");',
+    ].join('\n');
+
+    const parsed = parseUnifiedDiff(giantAndSmall);
+    expect(parsed.map((p) => p.path)).toEqual(['src/my folder/giant file.ts', 'src/billing client.ts']);
+
+    const reduced = reduceDiff(giantAndSmall, { maxLines: 30, maxLinesPerFile: 10 });
+    expect(reduced.keptFiles).toEqual(['src/my folder/giant file.ts', 'src/billing client.ts']);
+    expect(reduced.text).toContain('callLedger');
+    expect(reduced.truncated).toBe(true);
+  });
 });

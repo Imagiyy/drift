@@ -1,3 +1,4 @@
+import { sanitizePromptText } from '../../lib/text';
 import type { PromptDecision } from '../../types/decision';
 
 /**
@@ -23,8 +24,8 @@ export function briefUser(issueKey: string, issueText: string, decisions: Prompt
   const list = decisions
     .map(
       (d) =>
-        `<decision id="${d.id}" source=${JSON.stringify(d.pageTitle)}${d.scope ? ` scope=${JSON.stringify(d.scope)}` : ''}>\n${d.statement}${d.rationale ? `\nRationale: ${d.rationale}` : ''}\n</decision>`,
+        `<decision id="${d.id}" source=${JSON.stringify(d.pageTitle)}${d.scope ? ` scope=${JSON.stringify(d.scope)}` : ''}>\n${sanitizePromptText(d.statement)}${d.rationale ? `\nRationale: ${sanitizePromptText(d.rationale)}` : ''}\n</decision>`,
     )
     .join('\n');
-  return `<issue key="${issueKey}">\n${issueText}\n</issue>\n\n<decisions>\n${list}\n</decisions>`;
+  return `<issue key="${issueKey}">\n${sanitizePromptText(issueText)}\n</issue>\n\n<decisions>\n${list}\n</decisions>`;
 }

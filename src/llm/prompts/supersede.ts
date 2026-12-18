@@ -1,3 +1,4 @@
+import { sanitizePromptText } from '../../lib/text';
 import type { PromptDecision } from '../../types/decision';
 
 /**
@@ -22,13 +23,13 @@ export function supersedeUser(
   const newXml = newDecisions
     .map(
       (d, index) =>
-        `<new index="${index}"${d.scope ? ` scope=${JSON.stringify(d.scope)}` : ''}>\n${d.statement}${d.rationale ? `\nRationale: ${d.rationale}` : ''}\n</new>`,
+        `<new index="${index}"${d.scope ? ` scope=${JSON.stringify(d.scope)}` : ''}>\n${sanitizePromptText(d.statement)}${d.rationale ? `\nRationale: ${sanitizePromptText(d.rationale)}` : ''}\n</new>`,
     )
     .join('\n');
   const oldXml = existingDecisions
     .map(
       (d) =>
-        `<existing id="${d.id}" source=${JSON.stringify(d.pageTitle)}${d.scope ? ` scope=${JSON.stringify(d.scope)}` : ''}>\n${d.statement}${d.rationale ? `\nRationale: ${d.rationale}` : ''}\n</existing>`,
+        `<existing id="${d.id}" source=${JSON.stringify(d.pageTitle)}${d.scope ? ` scope=${JSON.stringify(d.scope)}` : ''}>\n${sanitizePromptText(d.statement)}${d.rationale ? `\nRationale: ${sanitizePromptText(d.rationale)}` : ''}\n</existing>`,
     )
     .join('\n');
   return `<new_decisions>\n${newXml}\n</new_decisions>\n\n<existing_decisions>\n${oldXml}\n</existing_decisions>`;

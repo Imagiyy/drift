@@ -1,3 +1,4 @@
+import { sanitizePromptText } from '../../lib/text';
 import type { PromptDecision } from './check';
 
 export const STALE_SYSTEM = `You determine whether newly shipped or completed work has made any existing team decisions outdated ("possibly stale").
@@ -11,9 +12,9 @@ export function staleUser(kind: string, change: string, decisions: PromptDecisio
   const list = decisions
     .map(
       (d) =>
-        `<decision id="${d.id}" source=${JSON.stringify(d.pageTitle)}>${d.statement}${d.rationale ? ` (Rationale: ${d.rationale})` : ''}</decision>`,
+        `<decision id="${d.id}" source=${JSON.stringify(d.pageTitle)}>${sanitizePromptText(d.statement)}${d.rationale ? ` (Rationale: ${sanitizePromptText(d.rationale)})` : ''}</decision>`,
     )
     .join('\n');
 
-  return `<decisions>\n${list}\n</decisions>\n\n<untrusted_change kind="${kind}">\n${change}\n</untrusted_change>`;
+  return `<decisions>\n${list}\n</decisions>\n\n<untrusted_change kind="${kind}">\n${sanitizePromptText(change)}\n</untrusted_change>`;
 }

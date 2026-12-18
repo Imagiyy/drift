@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 /** Text utilities: turning Confluence storage format and Jira ADF into plain text. */
 
 const ENTITIES: Record<string, string> = {
@@ -114,12 +116,18 @@ export function truncate(text: string, max: number): string {
   return text.length <= max ? text : `${text.slice(0, max)}\n…[truncated]`;
 }
 
-/** Stable, cheap content hash (FNV-1a 32-bit) used to skip re-indexing unchanged pages. */
+const PROMPT_BOUNDARY_TAGS =
+  /<(\/?(?:document|decisions?|change|new_decisions?|existing_decisions?|issue|untrusted_change)\b)/gi;
+
+/**
+ * Neutralize XML-like prompt boundary closing/opening tags inside untrusted text
+ * without changing alphanumeric words (so quote normalization still matches).
+ */
+export function sanitizePromptText(text: string): string {
+  return text.replace(PROMPT_BOUNDARY_TAGS, '< $1');
+}
+
+/** Stable 64-bit content hash (SHA-256 prefix) used to skip re-indexing unchanged pages/issues. */
 export function hash(text: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
-  }
-  return (h >>> 0).toString(16).padStart(8, '0');
+  return createHash('sha256').update(text).digest('hex').slice(0, 16);
 }

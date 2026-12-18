@@ -73,6 +73,7 @@ export interface BriefCommentInput {
     relevance: string;
     pageTitle: string;
     pageUrl: string;
+    ownerName?: string;
     ownerAccountId?: string;
   }>;
   openQuestions: string[];
@@ -112,7 +113,7 @@ export function buildContextBriefComment(brief: BriefCommentInput): object {
           para(
             text(`${d.statement} (`),
             link(d.pageTitle, d.pageUrl),
-            text(d.ownerAccountId ? `, owner: ${d.ownerAccountId})` : ')'),
+            text(d.ownerName ? `, owner: ${d.ownerName})` : d.ownerAccountId ? `, owner: ${d.ownerAccountId})` : ')'),
           ),
           para(text(d.relevance)),
         ],

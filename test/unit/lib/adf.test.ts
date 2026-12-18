@@ -42,12 +42,24 @@ describe('ADF comment builders', () => {
           pageTitle: 'ADR-004',
           pageUrl: 'https://x.atlassian.net/wiki/adr4',
           ownerAccountId: 'acc-1',
+          ownerName: 'Priya Nair',
+        },
+        {
+          statement: 'Fallback owner id shown if display name missing',
+          relevance: 'Secondary context',
+          pageTitle: 'ADR-005',
+          pageUrl: 'https://x.atlassian.net/wiki/adr5',
+          ownerAccountId: 'acc-2',
         },
       ],
       openQuestions: ['Which topic version?'],
       recommendedActions: ['Publish to ledger.commands.v1'],
     });
     expect(() => validateAdf(briefDoc as unknown as ADFEntity)).not.toThrow();
+    const briefJson = JSON.stringify(briefDoc);
+    expect(briefJson).toContain('Priya Nair');
+    expect(briefJson).not.toContain('acc-1');
+    expect(briefJson).toContain('acc-2');
 
     const doneDoc = buildDoneConflictPromptComment('PAY-3', [
       {

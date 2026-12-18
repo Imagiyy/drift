@@ -1,3 +1,4 @@
+import { sanitizePromptText } from '../../lib/text';
 import type { PromptDecision } from '../../types/decision';
 
 export type { PromptDecision };
@@ -32,8 +33,8 @@ export function checkUser(changeKind: string, change: string, decisions: PromptD
   const list = decisions
     .map(
       (d) =>
-        `<decision id="${d.id}" source=${JSON.stringify(d.pageTitle)}${d.scope ? ` scope=${JSON.stringify(d.scope)}` : ''}>\n${d.statement}${d.rationale ? `\nRationale: ${d.rationale}` : ''}\n</decision>`,
+        `<decision id="${d.id}" source=${JSON.stringify(d.pageTitle)}${d.scope ? ` scope=${JSON.stringify(d.scope)}` : ''}>\n${sanitizePromptText(d.statement)}${d.rationale ? `\nRationale: ${sanitizePromptText(d.rationale)}` : ''}\n</decision>`,
     )
     .join('\n');
-  return `<decisions>\n${list}\n</decisions>\n\n<change kind="${changeKind}">\n${change}\n</change>`;
+  return `<decisions>\n${list}\n</decisions>\n\n<change kind="${changeKind}">\n${sanitizePromptText(change)}\n</change>`;
 }

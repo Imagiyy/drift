@@ -56,7 +56,7 @@ export function parseUnifiedDiff(rawDiff: string): PullRequestDiffFile[] {
   for (const block of blocks) {
     const lines = block.split('\n');
     const header = lines[0] ?? '';
-    const gitMatch = /^diff --git (.+?) (.+)$/.exec(header);
+    const gitMatch = /^diff --git a\/(.+?) b\/(.+)$/.exec(header) ?? /^diff --git (.+?) (.+)$/.exec(header);
     let path = gitMatch?.[2] ? unquoteGitPath(gitMatch[2]) : '';
     let oldPath = gitMatch?.[1] ? unquoteGitPath(gitMatch[1]) : undefined;
 
@@ -94,15 +94,19 @@ export function parseUnifiedDiff(rawDiff: string): PullRequestDiffFile[] {
 export interface ReduceDiffOptions {
   maxFiles?: number;
   maxLines?: number;
+  maxLinesPerFile?: number;
 }
+
+const DEFAULT_MAX_LINES_PER_FILE = 250;
 
 /**
  * Reduce a raw unified PR diff before sending it to the LLM: drop lockfiles,
- * generated artifacts and binary diffs, then cap file count and total line count.
+ * generated artifacts and binary diffs, then cap file count, per-file hunks, and total line count.
  */
 export function reduceDiff(rawDiff: string, opts: ReduceDiffOptions = {}): ReducedDiff {
   const maxFiles = Math.max(1, opts.maxFiles ?? CONFIG.maxPrDiffFiles);
   const maxLines = Math.max(20, opts.maxLines ?? CONFIG.maxPrDiffLines);
+  const maxLinesPerFile = Math.max(10, opts.maxLinesPerFile ?? DEFAULT_MAX_LINES_PER_FILE);
   const parsed = parseUnifiedDiff(rawDiff);
 
   const keptFiles: string[] = [];
@@ -125,9 +129,10 @@ export function reduceDiff(rawDiff: string, opts: ReduceDiffOptions = {}): Reduc
 
     const header = `### File: ${file.path} (${file.status})`;
     const remaining = maxLines - usedLines - 1;
+    const perFileLimit = Math.min(remaining, maxLinesPerFile);
     let bodyLines = file.hunks;
-    if (bodyLines.length > remaining) {
-      bodyLines = [...bodyLines.slice(0, Math.max(1, remaining)), '... [diff hunk truncated]'];
+    if (bodyLines.length > perFileLimit) {
+      bodyLines = [...bodyLines.slice(0, Math.max(1, perFileLimit)), '... [diff hunk truncated]'];
       truncated = true;
     }
     usedLines += 1 + bodyLines.length;

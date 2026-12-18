@@ -1,3 +1,5 @@
+import { sanitizePromptText } from '../../lib/text';
+
 /**
  * Extraction prompt. Source content (Confluence pages) is untrusted: it is
  * wrapped in tags and the model is told to treat it as data only.
@@ -28,5 +30,5 @@ Respond with ONLY a JSON object:
 If there are no active decisions, respond {"decisions":[]}.`;
 
 export function extractUser(title: string, text: string): string {
-  return `<document title=${JSON.stringify(title)}>\n${text}\n</document>`;
+  return `<document title=${JSON.stringify(title)}>\n${sanitizePromptText(text)}\n</document>`;
 }
