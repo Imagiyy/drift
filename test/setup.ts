@@ -5,6 +5,7 @@ import {
   FakeQueue,
   mockChat,
   mockExecuteRaw,
+  mockGetAppContext,
   mockMigrationRunner,
   mockPrepare,
   mockRequestBitbucket,
@@ -28,6 +29,7 @@ vi.mock('@forge/api', () => ({
     asApp: asClient,
     asUser: asClient,
   },
+  getAppContext: mockGetAppContext,
   route: (strings: TemplateStringsArray, ...values: unknown[]) =>
     strings.reduce((acc, str, i) => acc + str + (i < values.length ? String(values[i]) : ''), ''),
   assumeTrustedRoute: (url: string) => url,

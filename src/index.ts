@@ -1,13 +1,11 @@
-/** Forge function entry points (referenced by `handler:` in manifest.yml). */
+/** Forge function entry points (referenced by `handler:` in site manifest.yml). */
 export { onLifecycle } from './handlers/triggers/lifecycle';
 export { onPageEvent } from './handlers/triggers/confluence';
 export { onIssueEvent, onIssueAssigned } from './handlers/triggers/jira';
-export { onPullRequestEvent, mergeCheck } from './handlers/triggers/bitbucket';
 
 export { runMigrationsConsumer } from './handlers/consumers/migrations';
 export { indexPageConsumer } from './handlers/consumers/indexPage';
 export { checkIssueConsumer } from './handlers/consumers/checkIssue';
-export { checkPullRequestConsumer } from './handlers/consumers/checkPullRequest';
 export { briefConsumer } from './handlers/consumers/brief';
 export { staleConsumer } from './handlers/consumers/stale';
 
@@ -25,5 +23,4 @@ export { issuePanelResolver } from './handlers/resolvers/issuePanel';
 export { bylineResolver } from './handlers/resolvers/byline';
 export { dashboardResolver } from './handlers/resolvers/dashboard';
 export { settingsResolver } from './handlers/resolvers/settings';
-export { decisionBridge } from './handlers/webtriggers/decisionBridge';
 export { dailyMaintenance } from './handlers/scheduled/maintenance';

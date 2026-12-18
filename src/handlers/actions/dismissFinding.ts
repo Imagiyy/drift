@@ -1,7 +1,24 @@
+import { canViewPullRequestAsUser } from '../../atlassian/bitbucket';
 import { getIssue } from '../../atlassian/jira';
 import * as repo from '../../db/repo';
 import type { ActionContext, ActionPayload } from '../../types/events';
 import { safely, str } from './shared';
+
+async function canAccessFindingTarget(targetType: string, targetId: string): Promise<boolean> {
+  if (targetType === 'jira') {
+    const visible = await getIssue(targetId, true);
+    return Boolean(visible);
+  }
+  if (targetType === 'bitbucket-pr') {
+    const m = /^([^/\s]+)\/([^#\s]+)#(\d+)$/.exec(targetId);
+    if (!m) return false;
+    const prId = Number(m[3]);
+    if (!Number.isInteger(prId) || prId <= 0) return false;
+    return canViewPullRequestAsUser(m[1]!, m[2]!, prId);
+  }
+  // Fail closed on any unrecognised or internal target type.
+  return false;
+}
 
 export const dismissFinding = (payload: ActionPayload, context?: ActionContext) =>
   safely('dismissFinding', async () => {
@@ -11,10 +28,8 @@ export const dismissFinding = (payload: ActionPayload, context?: ActionContext) 
     const existing = await repo.getFindingById(id);
     if (!existing) return { error: `No finding with id ${id}.` };
 
-    if (existing.target_type === 'jira') {
-      const visible = await getIssue(existing.target_id, true);
-      if (!visible) return { error: `No finding with id ${id}.` };
-    }
+    const allowed = await canAccessFindingTarget(existing.target_type, existing.target_id);
+    if (!allowed) return { error: `No finding with id ${id}.` };
 
     const status = str(payload.resolution) === 'resolved' ? 'resolved' : 'dismissed';
     const who = context?.principal?.accountId ?? context?.accountId ?? 'unknown';

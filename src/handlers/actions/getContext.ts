@@ -1,9 +1,9 @@
-import { listVisibleSpaceKeysAsUser } from '../../atlassian/confluence';
 import { getIssue } from '../../atlassian/jira';
 import * as repo from '../../db/repo';
 import { extractJiraKeys } from '../../lib/keys';
 import { rank } from '../../lib/rank';
 import { decisionSearchText, decisionView } from '../../services/checker';
+import { filterVisibleDecisionsForUser } from '../../services/visibility';
 import type { ActionPayload } from '../../types/events';
 import type { FindingContext } from '../../types/finding';
 import { safely, str } from './shared';
@@ -31,13 +31,8 @@ export const getContext = (payload: ActionPayload) =>
     }
 
     const queryTokens = target.replace(/[/\\._-]+/g, ' ').trim();
-    const [allRaw, visibleSpaces] = await Promise.all([repo.listDecisions(), listVisibleSpaceKeysAsUser()]);
-    const allDecisions = visibleSpaces
-      ? allRaw.filter(
-          (d) =>
-            !d.space_key || d.page_id.startsWith('repo:') || d.source_kind === 'repo' || visibleSpaces.has(d.space_key),
-        )
-      : allRaw;
+    const allRaw = await repo.listDecisions();
+    const allDecisions = await filterVisibleDecisionsForUser(allRaw);
 
     if (allDecisions.length === 0) {
       return {

@@ -102,7 +102,7 @@ describe('cross-install decision bridge (Option D + static webtrigger sync)', ()
     const res = await resolveDecisionsForPullRequest({
       workspace: 'ws',
       repoSlug: 'repo',
-      ref: 'main',
+      destinationBranch: 'main',
     });
 
     expect(res.decisionsSource).toBe('sql');

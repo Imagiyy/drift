@@ -28,6 +28,7 @@ export function decisionIdFor(pageId: string, sourceQuoteOrStatement: string): s
 export async function replacePageDecisions(
   page: Omit<PageRow, 'indexed_at' | 'decision_count'> & { source_kind?: DecisionSourceKind },
   decisions: NewDecision[],
+  opts: { clearAllStale?: boolean } = {},
 ): Promise<string[]> {
   await ensureSchema();
   const ts = mysqlNow();
@@ -73,13 +74,32 @@ export async function replacePageDecisions(
       .execute();
   }
 
-  // Clear previous staleness warnings when a page is re-indexed cleanly (Task 5.6).
-  await sql
-    .prepare(
-      "UPDATE decisions SET status = 'active', stale_reason = NULL, stale_since = NULL WHERE page_id = ? AND status = 'possibly_stale'",
-    )
+  // Only clear preserved-quote staleness flags when explicitly requested (e.g. byline mark reviewed).
+  // Edited decision sentences produce new source_quote hashes and naturally replace stale rows as active.
+  if (opts.clearAllStale) {
+    await sql
+      .prepare(
+        "UPDATE decisions SET status = 'active', stale_reason = NULL, stale_since = NULL WHERE page_id = ? AND status = 'possibly_stale'",
+      )
+      .bindParams(page.page_id)
+      .execute();
+  }
+
+  const existingIdsRes = await sql
+    .prepare<{ id: string }>('SELECT id FROM decisions WHERE page_id = ?')
     .bindParams(page.page_id)
     .execute();
+  const keptSet = new Set(insertedIds);
+  const removedIds = existingIdsRes.rows.map((r) => r.id).filter((id) => id && !keptSet.has(id));
+  if (removedIds.length > 0) {
+    const rmPlaceholders = removedIds.map(() => '?').join(', ');
+    await sql
+      .prepare(
+        `UPDATE findings SET status = 'resolved', resolved_by = 'decision-removed' WHERE status = 'open' AND decision_id IN (${rmPlaceholders})`,
+      )
+      .bindParams(...removedIds)
+      .execute();
+  }
 
   if (insertedIds.length === 0) {
     await sql.prepare('DELETE FROM decisions WHERE page_id = ?').bindParams(page.page_id).execute();

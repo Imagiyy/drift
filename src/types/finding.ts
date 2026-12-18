@@ -57,8 +57,14 @@ export interface CheckOutcome {
 
 export type IssueCheckOutcome =
   | { status: 'skipped'; reason: string }
-  | { status: 'clean'; considered: number }
-  | { status: 'flagged'; posted: number; findings: Array<EnrichedFinding & { findingId: string }> };
+  | { status: 'clean'; considered: number; totalDecisions: number }
+  | {
+      status: 'flagged';
+      posted: number;
+      considered: number;
+      totalDecisions: number;
+      findings: Array<EnrichedFinding & { findingId: string }>;
+    };
 
 export type PrCheckOutcome =
   | { status: 'skipped'; reason: string }

@@ -83,56 +83,84 @@ export interface ConfluenceSpaceSummary {
   name: string;
 }
 
-/** List current Confluence spaces visible to the caller (asUser) or app, plus whether lookup succeeded. */
+const MAX_SPACES = 2000;
+
+/** List current Confluence spaces visible to the caller (asUser) or app, following cursor pagination. */
 export async function listSpacesWithStatus(
   asUser = true,
-  limit = 100,
+  limit = MAX_SPACES,
 ): Promise<{ spaces: ConfluenceSpaceSummary[]; available: boolean }> {
   try {
     const client = asUser ? api.asUser() : api.asApp();
-    const safeLimit = Math.max(1, Math.min(250, Math.trunc(Number(limit) || 100)));
-    const res = await client.requestConfluence(route`/wiki/api/v2/spaces?limit=${String(safeLimit)}&status=current`);
-    if (!res) return { spaces: [], available: false };
-    if (!res.ok) return { spaces: [], available: true };
-    const data = (await res.json()) as { results?: Array<{ id: string; key: string; name: string }> };
-    return {
-      spaces: (data.results ?? []).map((s) => ({ id: s.id, key: s.key, name: s.name })),
-      available: true,
-    };
+    const max = Math.max(1, Math.min(MAX_SPACES, Math.trunc(Number(limit) || MAX_SPACES)));
+    const pageLimit = Math.min(250, max);
+    const spaces: ConfluenceSpaceSummary[] = [];
+    let res = await client.requestConfluence(route`/wiki/api/v2/spaces?limit=${String(pageLimit)}&status=current`);
+
+    for (;;) {
+      if (!res?.ok) return { spaces: [], available: false };
+      const data = (await res.json()) as {
+        results?: Array<{ id: string; key: string; name: string }>;
+        _links?: { next?: string };
+      };
+      for (const s of data.results ?? []) {
+        spaces.push({ id: s.id, key: s.key, name: s.name });
+      }
+      const next = data._links?.next;
+      if (!next || spaces.length >= max) break;
+      res = await client.requestConfluence(assumeTrustedRoute(next));
+    }
+
+    return { spaces: spaces.slice(0, max), available: true };
   } catch {
     return { spaces: [], available: false };
   }
 }
 
 /** List current Confluence spaces visible to the caller (asUser) or app. */
-export async function listSpaces(asUser = true, limit = 100): Promise<ConfluenceSpaceSummary[]> {
+export async function listSpaces(asUser = true, limit = MAX_SPACES): Promise<ConfluenceSpaceSummary[]> {
   const { spaces } = await listSpacesWithStatus(asUser, limit);
   return spaces;
 }
 
 /**
  * Resolve space keys visible to the current user (`asUser()`).
- * Returns `undefined` when Confluence REST is unavailable in the caller context.
+ * Returns `undefined` on API error or unavailability so callers can fail closed.
  */
-export async function listVisibleSpaceKeysAsUser(limit = 250): Promise<Set<string> | undefined> {
+export async function listVisibleSpaceKeysAsUser(limit = MAX_SPACES): Promise<Set<string> | undefined> {
+  const { spaces, available } = await listSpacesWithStatus(true, limit);
+  return available ? new Set(spaces.map((s) => s.key)) : undefined;
+}
+
+/** Verify whether the invoking user can view a Confluence page (`asUser()`). Fails closed on error. */
+export async function canViewPageAsUser(pageId: string): Promise<boolean> {
   try {
-    const safeLimit = Math.max(1, Math.min(250, Math.trunc(Number(limit) || 250)));
-    const res = await api
-      .asUser()
-      .requestConfluence(route`/wiki/api/v2/spaces?limit=${String(safeLimit)}&status=current`);
-    if (!res) return undefined;
-    if (!res.ok) return new Set();
-    const data = (await res.json()) as { results?: Array<{ key: string }> };
-    return new Set((data.results ?? []).map((s) => s.key));
+    const res = await api.asUser().requestConfluence(route`/wiki/api/v2/pages/${pageId}`);
+    return Boolean(res?.ok);
   } catch {
-    return undefined;
+    return false;
   }
 }
 
-/** Verify whether the invoking user can view a Confluence page (`asUser()`). */
-export async function canViewPageAsUser(pageId: string): Promise<boolean> {
-  const res = await api.asUser().requestConfluence(route`/wiki/api/v2/pages/${pageId}`);
-  return res.ok;
+/** Check page-level read access (`asUser()`) across unique Confluence page IDs in bounded parallel batches. */
+export async function filterAccessiblePageIdsAsUser(pageIds: string[]): Promise<Set<string>> {
+  const unique = Array.from(new Set(pageIds.filter((id) => id && !id.startsWith('repo:'))));
+  const accessible = new Set<string>();
+  const batchSize = 10;
+
+  for (let i = 0; i < unique.length; i += batchSize) {
+    const chunk = unique.slice(i, i + batchSize);
+    const checks = await Promise.all(
+      chunk.map(async (id) => ({
+        id,
+        ok: await canViewPageAsUser(id),
+      })),
+    );
+    for (const c of checks) {
+      if (c.ok) accessible.add(c.id);
+    }
+  }
+  return accessible;
 }
 
 /**

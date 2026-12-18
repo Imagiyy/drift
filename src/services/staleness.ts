@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import { getPullRequest, getPullRequestDiff } from '../atlassian/bitbucket';
+import { addPullRequestComment, getPullRequest, getPullRequestDiff } from '../atlassian/bitbucket';
 import { updateBylineProperty } from '../atlassian/confluence';
-import { createIssueTask, getIssue, issueText } from '../atlassian/jira';
+import { createIssueTask, getIssue, issueText, listJiraProjects } from '../atlassian/jira';
 import { CONFIG } from '../config';
 import * as repo from '../db/repo';
 import { buildStaleDecisionTaskAdf } from '../lib/adf';
@@ -56,6 +56,29 @@ export async function syncPageByline(pageId: string): Promise<void> {
   }
 }
 
+async function resolveStaleTaskProjectKey(
+  decision: DecisionWithSource,
+  opts: { triggerRef: string; projectKey?: string },
+): Promise<string | undefined> {
+  if (opts.projectKey) return opts.projectKey;
+
+  const refKeys = extractJiraKeys([opts.triggerRef]);
+  const fromRef = refKeys[0]?.split('-')[0];
+  if (fromRef) return fromRef;
+
+  // Prefer Jira projects already associated with this decision's open/resolved findings.
+  const relatedFindings = await repo.listFindingsForDecisions([decision.id]);
+  const jiraFinding = relatedFindings.find((f) => f.target_type === 'jira');
+  const fromFinding = jiraFinding ? extractJiraKeys([jiraFinding.target_id])[0]?.split('-')[0] : undefined;
+  if (fromFinding) return fromFinding;
+
+  const settings = await getSettings();
+  if (settings.staleTaskProjectKey) return settings.staleTaskProjectKey;
+
+  const projects = await listJiraProjects(false, 25);
+  return projects[0]?.key;
+}
+
 /** Create one deduplicated Jira follow-up task assigned to the page owner per stale decision. */
 export async function ensureStaleDecisionTask(
   decision: DecisionWithSource,
@@ -74,7 +97,12 @@ export async function ensureStaleDecisionTask(
 
   let created = false;
   try {
-    const projectKey = opts.projectKey || extractJiraKeys([opts.triggerRef])[0]?.split('-')[0] || 'PAY';
+    const projectKey = await resolveStaleTaskProjectKey(decision, opts);
+    if (!projectKey) {
+      await repo.deleteAuditById(claimId);
+      log.warn('stale.task.no_project', { decisionId: decision.id, pageId: decision.page_id });
+      return { status: 'skipped' };
+    }
     const ownership = await resolvePageOwnership(decision.page_id);
     const summary = `Update possibly stale decision: ${decision.statement}`.slice(0, 200);
     const descriptionAdf = buildStaleDecisionTaskAdf({
@@ -220,17 +248,39 @@ export async function evaluateStalenessForPullRequest(input: {
   if (staleHits.length === 0) return { status: 'clean', count: 0 };
 
   await repo.markDecisionsStale(staleHits.map((h) => ({ decisionId: h.decision.id, reason: h.reason })));
-  const jiraKeys = extractJiraKeys([pr.title, pr.sourceBranch, pr.description]);
-  const projectKey = jiraKeys[0]?.split('-')[0];
-  const pageIds = new Set<string>();
-  for (const hit of staleHits) {
-    pageIds.add(hit.decision.page_id);
-    await ensureStaleDecisionTask(
-      { ...hit.decision, stale_reason: hit.reason },
-      { triggerRef: targetId, triggerUrl: pr.url, projectKey },
-    );
+
+  // Bitbucket companion app runs in a workspace-scoped installation without Jira/Confluence
+  // scopes: record staleness in Bitbucket Forge SQL and post one PR follow-up comment.
+  const commentClaimId = createHash('sha256').update(`pr-stale-comment\0${targetId}`).digest('hex').slice(0, 32);
+  const claimedComment = await repo.claimAudit({
+    id: commentClaimId,
+    actorAccountId: 'drift-system',
+    action: 'pr.stale_notified',
+    targetType: 'bitbucket-pr',
+    targetId,
+    details: { decisionIds: staleHits.map((h) => h.decision.id) },
+  });
+  if (claimedComment && settings.commentMode === 'comment') {
+    let commented = false;
+    try {
+      const bullets = staleHits
+        .map(
+          (h) =>
+            `- **${h.decision.statement}** — ${h.reason}${h.decision.page_url ? ` ([source](${h.decision.page_url}))` : ''}`,
+        )
+        .join('\n');
+      await addPullRequestComment(
+        workspace,
+        repoSlug,
+        prId,
+        `<!-- drift:stale -->\n### Drift — Possibly stale decision${staleHits.length === 1 ? '' : 's'} detected\n\nMerged PR #${pr.id} appears to diverge from:\n\n${bullets}\n\nPlease update the corresponding ADR/documentation page if this convention intentionally changed.`,
+      );
+      commented = true;
+    } catch (e) {
+      if (!commented) await repo.deleteAuditById(commentClaimId);
+      throw e;
+    }
   }
-  for (const pageId of pageIds) await syncPageByline(pageId);
 
   log.info('stale.pr.marked', { targetId, count: staleHits.length });
   return { status: 'marked', count: staleHits.length };

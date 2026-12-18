@@ -32,7 +32,9 @@ export function isDoneTransitionEvent(event: IssueEvent): boolean {
 export function isDriftAssignmentEvent(event: IssueEvent): boolean {
   if (!event.issue?.key || event.eventType !== 'avi:jira:assigned:issue') return false;
   const assignee = event.issue.fields?.assignee;
-  if (!assignee) return false;
+  if (!assignee || assignee.accountType !== 'app') return false;
+  const configuredAgentId = process.env.DRIFT_AGENT_ACCOUNT_ID?.trim();
+  if (configuredAgentId && assignee.accountId === configuredAgentId) return true;
   return /\bdrift\b/i.test(assignee.displayName ?? '');
 }
 

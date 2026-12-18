@@ -49,6 +49,10 @@ export const mockPrepare = vi.fn((_query?: string) => {
   };
 });
 
+export const mockGetAppContext = vi.fn(() => ({
+  installationAri: { installationId: 'test-install' },
+}));
+
 export const mockMigrationRunner = {
   enqueue: vi.fn(() => mockMigrationRunner),
   run: vi.fn(async () => [] as string[]),
@@ -66,4 +70,8 @@ export function resetForgeMocks(): void {
   mockPrepare.mockClear();
   mockMigrationRunner.enqueue.mockClear();
   mockMigrationRunner.run.mockClear();
+  mockGetAppContext.mockReset();
+  mockGetAppContext.mockImplementation(() => ({
+    installationAri: { installationId: 'test-install' },
+  }));
 }

@@ -1,11 +1,6 @@
 import * as repo from '../db/repo';
 import type { SettingsRow } from '../db/repo';
-import { isExpired } from '../lib/time';
 import { DEFAULT_SETTINGS, type CommentMode, type Settings } from '../types/settings';
-
-const CACHE_TTL_MS = 60_000;
-
-let cached: { value: Settings; at: number } | undefined;
 
 function parseSpaces(raw: string): string[] {
   return raw
@@ -16,6 +11,11 @@ function parseSpaces(raw: string): string[] {
 
 function clamp(n: number, min: number, max: number, fallback: number): number {
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+}
+
+function normalizeProjectKey(raw?: string): string {
+  const clean = (raw ?? '').trim().toUpperCase();
+  return /^[A-Z][A-Z0-9_]{0,15}$/.test(clean) ? clean : '';
 }
 
 export function normalizeSettings(row?: SettingsRow): Settings {
@@ -33,21 +33,21 @@ export function normalizeSettings(row?: SettingsRow): Settings {
     commentMode: mode,
     extractModel: row.extract_model || DEFAULT_SETTINGS.extractModel,
     checkModel: row.check_model || DEFAULT_SETTINGS.checkModel,
+    staleTaskProjectKey: normalizeProjectKey(row.stale_task_project_key),
   };
 }
 
-export async function getSettings(forceRefresh = false): Promise<Settings> {
-  if (!forceRefresh && cached && !isExpired(cached.at, CACHE_TTL_MS)) {
-    return cached.value;
-  }
+/**
+ * Always read per-installation settings directly from Forge SQL (never cached in
+ * module scope across warm container invocations to guarantee multi-tenant isolation).
+ */
+export async function getSettings(_forceRefresh = false): Promise<Settings> {
   const row = await repo.getSettingsRow();
-  const value = normalizeSettings(row);
-  cached = { value, at: Date.now() };
-  return value;
+  return normalizeSettings(row);
 }
 
 export async function updateSettings(patch: Partial<Settings>, actorAccountId = 'unknown'): Promise<Settings> {
-  const current = await getSettings(true);
+  const current = await getSettings();
   const next: Settings = {
     watchedSpaces: (patch.watchedSpaces ?? current.watchedSpaces).map((s) => s.trim()).filter(Boolean),
     minFindingConfidence: clamp(
@@ -70,6 +70,10 @@ export async function updateSettings(patch: Partial<Settings>, actorAccountId = 
           : current.commentMode,
     extractModel: patch.extractModel?.trim() || current.extractModel,
     checkModel: patch.checkModel?.trim() || current.checkModel,
+    staleTaskProjectKey:
+      patch.staleTaskProjectKey !== undefined
+        ? normalizeProjectKey(patch.staleTaskProjectKey)
+        : current.staleTaskProjectKey,
   };
 
   await repo.upsertSettingsRow({
@@ -79,6 +83,7 @@ export async function updateSettings(patch: Partial<Settings>, actorAccountId = 
     comment_mode: next.commentMode,
     extract_model: next.extractModel,
     check_model: next.checkModel,
+    stale_task_project_key: next.staleTaskProjectKey,
   });
 
   await repo.insertAudit({
@@ -89,10 +94,9 @@ export async function updateSettings(patch: Partial<Settings>, actorAccountId = 
     details: { patch },
   });
 
-  cached = { value: next, at: Date.now() };
   return next;
 }
 
 export function resetSettingsCache(): void {
-  cached = undefined;
+  // No-op: settings are always loaded directly from tenant-scoped Forge SQL.
 }

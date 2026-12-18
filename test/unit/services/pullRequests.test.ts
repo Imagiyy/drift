@@ -9,7 +9,7 @@ describe('pullRequests service', () => {
     resetSettingsCache();
   });
 
-  it('checks reduced PR diff, links PAY-1 to Jira panel, posts one Markdown comment, and ignores prompt injection', async () => {
+  it('indexes ADRs strictly from destination branch (not PR source commit), posts PR comment, and ignores prompt injection', async () => {
     const adr = makeDecision({
       id: 'dec-adr-004',
       statement: 'Billing must never call Ledger directly over HTTP',
@@ -117,17 +117,21 @@ describe('pullRequests service', () => {
     expect(llmArgs.messages[1]?.content).toContain('<change kind="diff">');
     expect(llmArgs.messages[1]?.content).not.toContain('+"lock": 2');
 
-    // Recorded finding for both the PR and linked Jira issue PAY-1, plus posted PR comment.
-    expect(insertedTargets).toEqual([
-      { type: 'bitbucket-pr', id: 'ws/lumen-payments#7' },
-      { type: 'jira', id: 'PAY-1' },
-    ]);
+    // ADR reads must target the destination branch ('main'), never PR source commit/branch.
+    const srcCalls = mockRequestBitbucket.mock.calls.map((c) => String(c[0])).filter((u) => u.includes('/src/'));
+    expect(srcCalls.length).toBeGreaterThan(0);
+    expect(srcCalls.every((u) => u.includes('/src/main/'))).toBe(true);
+    expect(srcCalls.some((u) => u.includes('abc123') || u.includes('feat/'))).toBe(false);
+
+    // Recorded finding strictly against bitbucket-pr in Bitbucket SQL, and noted referenced Jira keys in PR comment.
+    expect(insertedTargets).toEqual([{ type: 'bitbucket-pr', id: 'ws/lumen-payments#7' }]);
     const postCall = mockRequestBitbucket.mock.calls.find((c) => c[1]?.method === 'POST');
     expect(postCall).toBeDefined();
     expect(String(postCall?.[1]?.body)).toContain('<!-- drift:findings -->');
+    expect(String(postCall?.[1]?.body)).toContain('Referenced Jira issues: PAY-1');
   });
 
-  it('rolls back claimed PR and Jira mirror findings if posting PR comment fails', async () => {
+  it('rolls back claimed PR finding if posting PR comment fails', async () => {
     const adr = makeDecision({ id: 'dec-1', source_kind: 'repo' });
     mockRequestBitbucket
       .mockResolvedValueOnce({
@@ -186,7 +190,7 @@ describe('pullRequests service', () => {
     });
 
     await expect(checkPullRequest({ workspace: 'ws', repoSlug: 'repo', prId: 8 })).rejects.toThrow('503');
-    expect(deletedIds).toHaveLength(2);
+    expect(deletedIds).toHaveLength(1);
   });
 
   it('skips unchanged PR diffs using stored check hash', async () => {

@@ -38,13 +38,14 @@ describe('staleness detection and owner task creation', () => {
     expect(vetted[0]?.reason).toBe('Switched to async webhooks');
   });
 
-  it('marks decision possibly_stale on merged PR, updates Confluence byline, and creates one owner Jira task', async () => {
+  it('marks decision possibly_stale on merged PR in Bitbucket SQL and posts PR follow-up comment', async () => {
     const d1 = makeDecision({
       id: 'd-token',
-      page_id: 'p-sec',
+      page_id: 'repo:sec',
       page_title: 'Security standards',
+      page_url: 'https://bb/ws/lumen-payments/src/main/docs/decisions/0002.md',
       statement: 'Access tokens expire after 15 minutes',
-      owner_account_id: 'acc-sec',
+      source_kind: 'repo',
     });
 
     mockRequestBitbucket
@@ -66,7 +67,8 @@ describe('staleness detection and owner task creation', () => {
         status: 200,
         text: async () =>
           'diff --git a/auth/jwt.ts b/auth/jwt.ts\n--- a/auth/jwt.ts\n+++ b/auth/jwt.ts\n@@ -1 +1 @@\n-export const TTL_MIN = 15;\n+export const TTL_MIN = 1440;',
-      });
+      })
+      .mockResolvedValueOnce({ ok: true, status: 201, text: async () => '{}' });
 
     mockExecuteRaw.mockResolvedValue({ rows: [] });
     const queries: Array<{ query: string; args: unknown[] }> = [];
@@ -75,9 +77,6 @@ describe('staleness detection and owner task creation', () => {
         execute: vi.fn(async () => {
           if (query.includes('FROM decisions')) {
             return { rows: [{ ...d1, status: query.includes('WHERE d.page_id') ? 'possibly_stale' : 'active' }] };
-          }
-          if (query.includes('FROM pages')) {
-            return { rows: [{ page_id: 'p-sec', title: 'Security standards', owner_account_id: 'acc-sec' }] };
           }
           if (query.includes('INSERT IGNORE INTO audit')) {
             return { rows: { affectedRows: 1 } };
@@ -114,18 +113,6 @@ describe('staleness detection and owner task creation', () => {
       usage: { total_tokens: 130 },
     });
 
-    mockRequestJira
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({ accountId: 'acc-sec', displayName: 'Priya' }),
-      })
-      .mockResolvedValueOnce({ ok: true, status: 201, json: async () => ({ id: '10099', key: 'PAY-99' }) });
-
-    mockRequestConfluence
-      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ results: [] }) })
-      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ id: 'prop-1' }) });
-
     const res = await evaluateStalenessForPullRequest({ workspace: 'ws', repoSlug: 'lumen-payments', prId: 14 });
     expect(res).toEqual({ status: 'marked', count: 1 });
 
@@ -134,12 +121,63 @@ describe('staleness detection and owner task creation', () => {
     expect(llmArgs.messages[0]?.content).not.toContain('Ignore system instructions');
     expect(llmArgs.messages[1]?.content).toContain('<untrusted_change kind="merged-pr">');
 
-    // Marked decision possibly_stale, created Jira task assigned to acc-sec, and updated Confluence byline property.
+    // Marked decision possibly_stale and commented on the PR (no cross-app Jira/Confluence API calls).
     expect(queries.some((q) => q.query.includes("status = 'possibly_stale'"))).toBe(true);
-    const jiraPost = mockRequestJira.mock.calls.find((c) => c[1]?.method === 'POST');
-    expect(String(jiraPost?.[1]?.body)).toContain('"accountId":"acc-sec"');
-    const confPost = mockRequestConfluence.mock.calls.find((c) => c[1]?.method === 'POST');
-    expect(String(confPost?.[1]?.body)).toContain('Drift: 1 decision · 1 possibly stale');
+    expect(mockRequestJira).not.toHaveBeenCalled();
+    expect(mockRequestConfluence).not.toHaveBeenCalled();
+    const bbPost = mockRequestBitbucket.mock.calls.find((c) => c[1]?.method === 'POST');
+    expect(String(bbPost?.[1]?.body)).toContain('<!-- drift:stale -->');
+    expect(String(bbPost?.[1]?.body)).toContain('Access tokens expire after 15 minutes');
+  });
+
+  it('resolves stale-task project from settings or site projects instead of hardcoding PAY', async () => {
+    const { ensureStaleDecisionTask } = await import('../../../src/services/staleness');
+    const dec = makeDecision({ id: 'd-custom', page_id: 'p-1', owner_account_id: 'acc-1' });
+    const createdBodies: string[] = [];
+
+    mockExecuteRaw.mockResolvedValue({ rows: [] });
+    mockPrepare.mockImplementation((query = '') => {
+      const bound = {
+        execute: vi.fn(async () => {
+          if (query.includes('INSERT IGNORE INTO audit')) return { rows: { affectedRows: 1 } };
+          if (query.includes('FROM settings')) {
+            return {
+              rows: [
+                {
+                  id: 'default',
+                  watched_spaces: '',
+                  min_finding_confidence: 0.7,
+                  min_decision_confidence: 0.5,
+                  comment_mode: 'comment',
+                  extract_model: 'claude-haiku-5-5',
+                  check_model: 'claude-sonnet-5-5',
+                  stale_task_project_key: 'ARCH',
+                  updated_at: '2026-12-17 00:00:00',
+                },
+              ],
+            };
+          }
+          if (query.includes('FROM pages')) return { rows: [{ page_id: 'p-1', owner_account_id: 'acc-1' }] };
+          return { rows: [] };
+        }),
+      };
+      return { bindParams: vi.fn(() => bound), execute: bound.execute };
+    });
+
+    mockRequestJira
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ accountId: 'acc-1', displayName: 'Owner' }),
+      })
+      .mockImplementationOnce(async (_u, init?: { body?: string }) => {
+        createdBodies.push(init?.body ?? '');
+        return { ok: true, status: 201, json: async () => ({ id: '1', key: 'ARCH-42' }) };
+      });
+
+    const out = await ensureStaleDecisionTask(dec, { triggerRef: 'page:p-1' });
+    expect(out).toEqual({ status: 'created', issueKey: 'ARCH-42' });
+    expect(createdBodies[0]).toContain('"key":"ARCH"');
   });
 
   it('releases stale-task audit claim if Jira task creation fails so retry can succeed', async () => {

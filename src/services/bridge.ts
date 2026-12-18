@@ -62,20 +62,25 @@ export async function indexRepoAdrs(opts: {
 
 /**
  * Resolve decisions for a Bitbucket PR check: reads Forge SQL (synced Confluence
- * or cached repo decisions) and refreshes in-repo ADRs when accessible.
+ * or cached repo decisions) and refreshes in-repo ADRs strictly from the PR
+ * destination branch (never the unmerged source branch, preventing rule tampering).
  */
 export async function resolveDecisionsForPullRequest(opts: {
   workspace: string;
   repoSlug: string;
-  ref: string;
+  destinationBranch: string;
   repoWebUrl?: string;
 }): Promise<{ decisions: DecisionWithSource[]; decisionsSource: 'sql' | 'repo' | 'merged' }> {
   const before = await repo.listDecisions();
   let repoStats = { indexed: 0, unchanged: 0 };
+  const ref = opts.destinationBranch.trim() || 'main';
   try {
-    if (opts.ref) {
-      repoStats = await indexRepoAdrs(opts);
-    }
+    repoStats = await indexRepoAdrs({
+      workspace: opts.workspace,
+      repoSlug: opts.repoSlug,
+      ref,
+      repoWebUrl: opts.repoWebUrl,
+    });
   } catch (e) {
     log.warn('bridge.repo_adr.skipped', {
       workspace: opts.workspace,

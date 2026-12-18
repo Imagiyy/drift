@@ -67,6 +67,18 @@ export async function getPullRequest(
   };
 }
 
+/** Verify whether the invoking user can view a Bitbucket PR (`asUser()`). Fails closed on missing scopes or error. */
+export async function canViewPullRequestAsUser(workspace: string, repoSlug: string, prId: number): Promise<boolean> {
+  try {
+    const res = await api
+      .asUser()
+      .requestBitbucket(route`/2.0/repositories/${workspace}/${repoSlug}/pullrequests/${String(prId)}`);
+    return Boolean(res?.ok);
+  } catch {
+    return false;
+  }
+}
+
 export async function getPullRequestDiff(workspace: string, repoSlug: string, prId: number): Promise<string> {
   const res = await api
     .asApp()

@@ -30,6 +30,39 @@ describe('settings service', () => {
     expect(s.commentMode).toBe('panel-only');
   });
 
+  it('always reads fresh settings from SQL without module-scoped caching across sites', async () => {
+    let currentRow = {
+      id: 'default',
+      watched_spaces: 'SITE_A',
+      min_finding_confidence: 0.7,
+      min_decision_confidence: 0.5,
+      comment_mode: 'comment',
+      extract_model: 'claude-haiku-5-5',
+      check_model: 'claude-sonnet-5-5',
+      stale_task_project_key: 'ALPHA',
+      updated_at: '2026-12-17 00:00:00',
+    };
+    mockPrepare.mockImplementation(() => {
+      const bound = { execute: vi.fn(async () => ({ rows: [currentRow] })) };
+      return { bindParams: vi.fn(() => bound), execute: bound.execute };
+    });
+
+    const first = await getSettings();
+    expect(first.watchedSpaces).toEqual(['SITE_A']);
+    expect(first.staleTaskProjectKey).toBe('ALPHA');
+
+    currentRow = {
+      ...currentRow,
+      watched_spaces: 'SITE_B',
+      comment_mode: 'panel-only',
+      stale_task_project_key: 'BETA',
+    };
+    const second = await getSettings();
+    expect(second.watchedSpaces).toEqual(['SITE_B']);
+    expect(second.commentMode).toBe('panel-only');
+    expect(second.staleTaskProjectKey).toBe('BETA');
+  });
+
   it('persists updates and writes an audit entry', async () => {
     const calls: unknown[][] = [];
     mockPrepare.mockImplementation(() => {

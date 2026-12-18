@@ -5,10 +5,10 @@
 Teams write down decisions in Confluence ("Billing must never call Ledger directly", "access tokens expire after 15 minutes", "no GraphQL on the public API"). Months later a Jira ticket, a pull request or an AI coding agent does the opposite, and nobody notices until an incident. Drift reads the decisions, keeps them as structured records with verbatim citations, and checks new work against them wherever it happens:
 
 - **In Jira:** new or edited issues get a comment and an issue panel listing conflicts. Each one quotes the decision and links its source page. Assign an issue to the Drift agent to get a full context brief.
-- **In Bitbucket:** pull requests whose diff contradicts a decision get a review comment and a merge-check status.
+- **In Bitbucket (companion app):** pull requests whose diff contradicts destination-branch ADRs (`docs/decisions/*.md` / `docs/adr/*.md`) or synced decision snapshots get a review comment (noting any referenced Jira keys) and a merge-check status.
 - **In your coding agent:** Claude Code, Cursor or any MCP client calls `check-change` with a diff *before* committing, and `find-decisions` / `get-context` before designing.
-- **In Rovo:** the Drift agent answers "why do we do it this way?" by tracing PR → issue → design page → decision.
-- **In Confluence:** when merged code or finished work contradicts a decision, the decision is flagged *possibly stale* and a Jira task goes to the page owner, found through Teamwork Graph. A byline on each page shows its decisions and their health.
+- **In Rovo:** the Drift agent answers "why do we do it this way?" by tracing Jira issue → linked Confluence design page → decision → owner & team.
+- **In Confluence:** when finished Jira work contradicts a decision, the decision is flagged *possibly stale* and a Jira task goes to the page owner, found through Teamwork Graph. A byline on each page shows its decisions and their health. (Inside the isolated Bitbucket companion app, merged PRs flag repo decisions stale and post a PR follow-up comment.)
 
 Drift is built on Atlassian Forge and uses Atlassian-hosted LLMs, so no data leaves Atlassian.
 
@@ -24,9 +24,9 @@ Drift is built on Atlassian Forge and uses Atlassian-hosted LLMs, so no data lea
 | Evaluation harness (precision/recall on a golden set) | 🟡 pipeline test built (15 pages · 25 issues; live LLM eval pending) |
 | Jira issue panel, re-check, comment modes | ✅ built (`jira:issuePanel`, re-check polling, `jira:adminPage` comment mode & settings UI) |
 | Assignable agent: context brief on assignment | 🟡 built (`context-brief` + trigger); Spike S4 live check pending |
-| Bitbucket PR checks, PR comments, merge check | 🟡 PR check flow, diff reducer, Option D bridge, `bitbucket/` companion app & seed built; live Bitbucket install pending |
+| Bitbucket PR checks, PR comments, merge check | 🟡 Companion `bitbucket/` app (destination-branch ADRs + `mergeCheck` + PR comments; live Bitbucket install pending) |
 | Teamwork Graph ownership and the why-chain | ✅ built (`ownership.ts`, `whyChain.ts`, `explain-why`, `links` cache + REST fallback) |
-| Stale-doc detection + owner tasks + Confluence byline | ✅ built (`staleness.ts`, `byline` UI Kit, `dailyMaintenance`, re-index clears `possibly_stale`) |
+| Stale-doc detection + owner tasks + Confluence byline | ✅ built (`staleness.ts`: Jira Done → owner task + Confluence byline; Bitbucket merged PR → workspace SQL stale + PR comment) |
 | Decision registry dashboard, settings, onboarding | ✅ built (`confluence:globalPage` dashboard + KPIs + table + onboarding, `jira:adminPage` settings) |
 | Security/cost review, Marketplace listing | ✅ Security (`docs/SECURITY.md`), Cost (`docs/COST.md`), Marketplace & Devpost drafts ready · live video/deploy pending |
 
@@ -40,7 +40,7 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the full architecture, [`
 
 | Concern | Choice | Why |
 |---|---|---|
-| Hallucinated decisions | Every extracted decision must carry a `source_quote` that is verified to appear in the page | Every citation can be checked |
+| Hallucinated citations | Every extracted decision must carry a `source_quote` verified verbatim in the source page, and findings must cite existing decision IDs | Citations are verifiable (AI summaries/explanations remain advisory) |
 | False alarms | Confidence threshold, one finding per decision per issue, conflicts shown before risks, dismissals demote that decision in later ranking | Silence is better than noise |
 | Prompt injection | Page and issue content sits in tagged data blocks, the model is told never to follow instructions inside them, and output is schema-validated | Pages and tickets are user-editable |
 | Retrieval | In-memory BM25 over the decision log, then an LLM judgement on the top 20 | Decision logs are small; this is free, deterministic and explainable |

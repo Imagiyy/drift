@@ -85,8 +85,9 @@ export async function triggerPageReindexForUser(
   const allowed = await canViewPageAsUser(pageId);
   if (!allowed) throw new Error(`Page ${pageId} not found or not accessible.`);
 
-  await indexQueue.push({ body: { pageId }, concurrency: { key: 'index', limit: 3 } });
-  log.info('byline.reindex.queued', { pageId });
+  const clearStale = Boolean(payload?.clearStale);
+  await indexQueue.push({ body: { pageId, clearStale }, concurrency: { key: 'index', limit: 3 } });
+  log.info('byline.reindex.queued', { pageId, clearStale });
   return { queued: true, pageId };
 }
 

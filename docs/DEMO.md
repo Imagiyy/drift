@@ -31,7 +31,7 @@ Target runtime: **≤ 3 minutes** at 1080p (`docs/PLAN.md` §5).
 6. **2:05 — Bitbucket PR Check & Merge Gate (20 s):**
    - *Shot:* Show Bitbucket PR with conflicting diff + Drift Markdown review comment quoting ADR-004 and blocked `Drift decision check` merge gate (`bitbucket:mergeCheck`).
 7. **2:25 — Stale-Doc Detection & Confluence Update (20 s):**
-   - *Shot:* Merged PR / Done conflicting issue flags the decision `possibly_stale`, creates one deduplicated Jira follow-up task assigned to the page owner (via Teamwork Graph / REST), and lights up **"possibly stale"** on the Confluence byline until the page is updated and re-indexed.
+   - *Shot:* Moving a conflicting Jira issue to **Done** flags the Confluence decision `possibly_stale`, creates one deduplicated Jira follow-up task assigned to the page owner (via Teamwork Graph / REST), and lights up **"possibly stale"** on the Confluence byline until the decision page is updated or marked reviewed via **Mark reviewed & re-index**.
 8. **2:45 — Trust & Architecture Closing (15 s):**
    - *Shot:* Flash architecture slide / `forge eligibility`: *"Every claim cites a verbatim quote. Dismissed false alarms down-weight automatically. 100% Atlassian-hosted Claude on Forge — zero external egress."*
 

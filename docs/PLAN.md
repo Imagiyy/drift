@@ -21,8 +21,8 @@ This plan covers the **full scope** and is meant to be executed with AI coding a
 | C5 | **Rovo agent "Drift"**: "why is it like this?", "does this plan conflict?", triage | Rovo chat, Rovo Studio | **Rovo agent** |
 | C6 | **Assignable agent**: assign a Jira work item to Drift and it posts a context brief (relevant decisions, conflicts, owners, linked pages/PRs) | Jira assignee = Drift agent | **Rovo/Assignable agent** |
 | C7 | **Ownership and relationships**: who owns a decision, which team, which issues/PRs/pages relate | findings, briefs, stale-doc tasks | **Teamwork Graph API** |
-| C8 | **Stale-doc detection**: when merged code or completed work contradicts a decision, flag the decision as possibly stale and open a Jira task for the page owner | Bitbucket merge, Jira transition, Confluence byline | core + TWG |
-| C9 | **"Why" chain**: for a file/PR/issue, trace PR → issue → design page → decision | Rovo agent, MCP | core + TWG |
+| C8 | **Stale-doc detection**: when completed Jira work contradicts a Confluence decision, flag it possibly stale and open an owner Jira task; merged PRs flag repo ADRs in Bitbucket | Jira transition, Confluence byline, Bitbucket merge | core + TWG |
+| C9 | **"Why" chain**: trace issue → design page → decision → owner & team (or Bitbucket PR/path locally) | Rovo agent, MCP | core + TWG |
 | C10 | **Trust loop**: dismiss/resolve findings in the UI; dismissed decisions are down-weighted; per-space settings and thresholds | Jira issue panel, admin page | core |
 | C11 | **Decision registry dashboard**: all decisions, sources, owners, findings over time, stale count | Confluence global page / admin page | core |
 | C12 | **Marketplace-ready**: Runs on Atlassian, privacy/security docs, listing | Atlassian Marketplace | **Marketplace** |
@@ -171,7 +171,7 @@ Each spike is time-boxed to about 1–2 hours, produces a note in `docs/spikes/S
 | 4.2 | Diff fetch and **diff reducer**: drop lockfiles and generated/binary files, keep hunks with context, cap the size and summarise the rest | ✅ `src/lib/diff.ts` + unit tests |
 | 4.3 | PR check through the chosen §2.1 option; PR comment with findings (Markdown), deduplicated per PR + decision | ✅ `src/services/pullRequests.ts` + `src/services/bridge.ts` |
 | 4.4 | Optional **merge check / Code Insights report** (`bitbucket:mergeCheck` or reports API) showing the Drift status on the PR | 🟡 `mergeCheck` built (`bitbucket/`); pending Bitbucket install live check |
-| 4.5 | Jira key in the PR title/branch → link the finding to the issue (for the why-chain and the Jira panel) | ✅ `src/lib/keys.ts` + PR/Jira finding mirror & audit link |
+| 4.5 | Jira key in the PR title/branch → surface referenced Jira issues (`PAY-*`) in the PR comment and context JSON | ✅ `src/lib/keys.ts` + PR comment citations |
 | 4.6 | MCP polish: tool descriptions tuned for coding agents; a `get-context` tool returning the decisions plus the why-chain for a path/topic | ✅ `get-context` action & `rovo:mcp` tool |
 | 4.7 | `docs/CODING_AGENTS.md`: copy-paste `CLAUDE.md` / Cursor rules snippet: "before committing, call drift check-change with the diff" | ✅ `docs/CODING_AGENTS.md` |
 | 4.8 | Seed repo script: creates `lumen-payments` with 3 branches/PRs (2 conflicting, 1 clean) | ✅ `demo-repo/` + `scripts/seed/bitbucket.mjs` |
@@ -184,10 +184,10 @@ Each spike is time-boxed to about 1–2 hours, produces a note in `docs/spikes/S
 |---|---|---|
 | 5.1 | Teamwork Graph resolver (from S5): page → owner → team; issue ↔ page ↔ PR relationships; cached in `links` with a TTL | ✅ `ownership.ts` + `links.ts` (`v006`, `v010`) + REST fallback |
 | 5.2 | Why-chain service: given an issue/PR/file path, walk the links to the design pages and their decisions | ✅ `whyChain.ts` + `explain-why` Rovo/MCP action |
-| 5.3 | **Stale-doc detection**: on PR merged (`fulfilled`) or issue Done with an acknowledged conflict, mark the decision `possibly_stale` with a reason | ✅ `staleness.ts` + `stale` queue/consumer |
-| 5.4 | Stale task creation: Jira task assigned to the page owner (TWG/REST), linking the page and the PR/issue; deduplicated | ✅ `ensureStaleDecisionTask` (`claimAudit` deduplicated) |
+| 5.3 | **Stale-doc detection**: on issue Done with a conflict (site app), mark decision `possibly_stale` and notify owner; on PR merged (`bitbucket/`), mark repo ADR `possibly_stale` and comment on the PR | ✅ `staleness.ts` + `stale` queue/consumer |
+| 5.4 | Stale task creation: Jira task assigned to the page owner (TWG/REST), routing dynamically via settings/site project lookup; deduplicated | ✅ `ensureStaleDecisionTask` (`claimAudit` deduplicated) |
 | 5.5 | **Confluence byline** (`confluence:contentBylineItem`): "Drift: 4 decisions · 1 possibly stale" with a popup listing them | ✅ `byline` UI Kit + `contentPropertyKey` sync |
-| 5.6 | Re-indexing a page clears `possibly_stale` if the page now reflects reality | ✅ `replacePageDecisions` + unit test |
+| 5.6 | Updated quote replaces stale row as `active` cleanly; explicit byline review clears remaining `possibly_stale` flags | ✅ `replacePageDecisions` (`clearAllStale` opt-in) + unit test |
 
 ---
 
@@ -206,7 +206,7 @@ Each spike is time-boxed to about 1–2 hours, produces a note in `docs/spikes/S
 
 | # | Task | Acceptance |
 |---|---|---|
-| 7.1 | Unit tests for every pure module; integration tests for services with mocked Forge APIs | ✅ 28 test files · 111 tests passing (lib & services > 90% coverage; `test/integration/*`) |
+| 7.1 | Unit tests for every pure module; integration tests for services with mocked Forge APIs | ✅ 28 test files · 116 tests passing (lib & services > 90% coverage; `test/integration/*`) |
 | 7.2 | ESLint + Prettier + `forge lint` in a pre-commit hook; CI green on every PR | ✅ `.husky/pre-commit` (`core.hooksPath`) + `.github/workflows/ci.yml` |
 | 7.3 | **Security review** (Claude Code `forge-security-review` skill): authz on actions (user permissions vs `asApp`: e.g. `check-issue` must not leak issues the user can't see; use `asUser` where appropriate), prompt-injection paths, web-trigger HMAC, minimal scopes | ✅ `docs/SECURITY.md` + FSRT/OpenGrep/npm-audit + `asUser` space/index hardening |
 | 7.4 | **Cost review** (`forge-cost-optimizer` skill): invocation counts, LLM tokens per page/issue, debounce, caching | ✅ `docs/COST.md` grounded in Spike S8 measurements |
@@ -254,7 +254,7 @@ Each spike is time-boxed to about 1–2 hours, produces a note in `docs/spikes/S
 4. **1:10 Assignable agent (20 s).** Assign an issue to Drift and a context brief appears with decisions, owners and linked pages.
 5. **1:30 Coding agent via MCP (35 s).** In Claude Code: "add MongoDB for onboarding docs". Claude calls Drift, sees the ADR-001 conflict, and proposes a JSONB column instead.
 6. **2:05 Bitbucket (20 s).** A PR adding token TTL = 24 h gets a Drift comment and a failed merge check.
-7. **2:25 Stale docs (20 s).** A merged PR intentionally changes a convention, so the decision becomes "possibly stale" and a Jira task goes to the page owner (Teamwork Graph).
+7. **2:25 Stale docs (20 s).** Moving the conflicting Jira issue to Done flags the Confluence decision "possibly stale" and opens an owner task (Teamwork Graph) until the decision is updated or marked reviewed.
 8. **2:45 Trust and architecture (15 s).** Verbatim-quote grounding, dismiss learning, Atlassian-hosted LLMs, no egress.
 
 ## 6. How to run the AI agents

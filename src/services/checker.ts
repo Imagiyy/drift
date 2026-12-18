@@ -9,6 +9,7 @@ import { completeJson } from '../llm/client';
 import { CHECK_SYSTEM, checkUser } from '../llm/prompts';
 import { CheckFinding, CheckResult, parseEach } from '../llm/schemas';
 import { getSettings } from './settings';
+import { filterVisibleDecisionsForUser } from './visibility';
 
 export type { CheckOutcome, EnrichedFinding };
 
@@ -62,12 +63,17 @@ export function vetFindings(
   );
 }
 
-export async function checkChange(kind: ChangeKind, change: string): Promise<CheckOutcome> {
-  const [decisions, dismissals, settings] = await Promise.all([
+export async function checkChange(
+  kind: ChangeKind,
+  change: string,
+  opts: { filterForUser?: boolean } = {},
+): Promise<CheckOutcome> {
+  const [rawDecisions, dismissals, settings] = await Promise.all([
     repo.listDecisions(),
     repo.dismissalCounts(),
     getSettings(),
   ]);
+  const decisions = opts.filterForUser ? await filterVisibleDecisionsForUser(rawDecisions) : rawDecisions;
   const candidates = selectCandidates(change, decisions, dismissals);
   if (candidates.length === 0) return { findings: [], considered: 0, totalDecisions: decisions.length };
 

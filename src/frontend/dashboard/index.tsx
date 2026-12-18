@@ -160,6 +160,14 @@ function DashboardApp() {
         <Stack space="space.250">
           {showIndexer ? onboardingPicker : null}
           {metrics ? <KpiTiles metrics={metrics} /> : null}
+          {decisions.length > 20 ? (
+            <SectionMessage appearance="information">
+              <Text>
+                Contradiction checks pre-filter larger registries (above 20 decisions) via BM25 keyword ranking before
+                invoking Sonnet, so unrelated-wording synonym conflicts may not be evaluated unless searched explicitly.
+              </Text>
+            </SectionMessage>
+          ) : null}
           <DecisionTable decisions={decisions} />
         </Stack>
       )}

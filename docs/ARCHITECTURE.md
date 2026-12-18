@@ -9,21 +9,22 @@ Drift runs **100% inside Atlassian Forge** (`nodejs22.x`), storing data in Forge
   Confluence Events ──▶│ triggers/confluence ─▶ [drift-index] ─▶ indexer ─▶ Claude Haiku  │
   Jira Issue Events ──▶│ triggers/jira       ─▶ [drift-check] ─▶ checker ─▶ Claude Sonnet │
   Jira Assigned     ──▶│ triggers/jira       ─▶ [drift-brief] ─▶ brief   ─▶ Haiku+Sonnet  │
-  Done / PR Merged  ──▶│ triggers/*          ─▶ [drift-stale] ─▶ staleness + owner Task   │
+  Jira Done Event   ──▶│ triggers/jira       ─▶ [drift-stale] ─▶ staleness + owner Task   │
   Daily Schedule    ──▶│ scheduledTrigger    ─▶ maintenance (prune cache, sync bylines)   │
                        │                                                                  │
                        │ Forge SQL (MySQL): pages · decisions · findings · settings ·     │
                        │                    audit · links · issue_checks                  │
                        │                                                                  │
-  Rovo Chat / Agent ──▶│ rovo:agent ("Drift") ─▶ 9 actions (read/trigger/update)            │
+  Rovo Chat / Agent ──▶│ rovo:agent ("Drift") ─▶ 9 actions (read/trigger/update)          │
   Claude/Cursor MCP ──▶│ rovo:mcp ("drift-mcp") ─▶ 7 read-only tools (GET)                │
   UI Kit Surfaces   ──▶│ issuePanel · byline · globalPage dashboard · adminPage settings  │
-  HMAC Sync Bridge  ◀──│ webtrigger (static) "decision-bridge"                            │
                        └──────────────────────────────────────────────────────────────────┘
 
                        ┌────────────── Companion Bitbucket App (bitbucket/) ──────────────┐
-  Bitbucket PR      ──▶│ triggers/bitbucket ─▶ [drift-pr] ─▶ pullRequests + Option D ADRs │
+  Bitbucket PR      ──▶│ triggers/bitbucket   ─▶ [drift-pr]    ─▶ PR comment + mergeCheck │
+  PR Merged         ──▶│ triggers/bitbucket   ─▶ [drift-stale] ─▶ SQL stale + PR comment  │
   Merge Attempt     ──▶│ bitbucket:mergeCheck ─▶ fast Forge SQL conflict gate (no LLM)    │
+  HMAC Sync Bridge  ◀──│ webtrigger (static)  ─▶ "decision-bridge" (workspace Forge SQL)  │
                        └──────────────────────────────────────────────────────────────────┘
 ```
 
@@ -41,14 +42,15 @@ Strict one-way dependencies keep business logic testable completely offline:
 
 Per [Spike S2](spikes/S2.md), Atlassian Forge forbids mixing Bitbucket workspace scopes and Jira/Confluence site scopes inside one `manifest.yml` (`MANIFEST_INVALID_RULE`). Outbound `fetch()` or dynamic web triggers would also break **Runs on Atlassian**.
 
-Therefore, Drift isolates the site app (`manifest.yml`) and the Bitbucket companion app ([`bitbucket/`](../bitbucket/README.md)):
-1. **In-Repo ADR Sync (Option D):** `bitbucket/` reads `docs/decisions/*.md` and `docs/adr/*.md` directly from Bitbucket via `read:repository:bitbucket` and caches decisions in Forge SQL (`source_kind='repo'`).
-2. **Inbound Static Bridge (`decision-bridge`):** The static web trigger accepts HMAC-SHA256 signed Confluence decision snapshots (`src/services/bridge.ts`, `src/lib/hmac.ts`) with zero outbound egress.
+Therefore, Drift isolates the site app (`manifest.yml`) and the Bitbucket companion app ([`bitbucket/`](../bitbucket/README.md)), with independent Forge SQL installations:
+1. **In-Repo ADR Sync (Option D):** `bitbucket/` reads `docs/decisions/*.md` and `docs/adr/*.md` strictly from the PR's **destination branch** (`read:repository:bitbucket`, never the PR source commit) so unmerged PRs cannot tamper with the rules they are checked against.
+2. **Inbound Static Bridge (`decision-bridge` on `bitbucket/`):** The replay-protected static webtrigger accepts HMAC-SHA256 signed Confluence decision snapshots into Bitbucket's workspace Forge SQL without opening outbound egress.
+3. **Isolated Lifecycle Surfaces:** Bitbucket PR findings, Jira key references (`Referenced Jira issues: ...` in PR comments), and merged-PR ADR staleness stay inside the Bitbucket workspace app (without cross-writing into the separate site app's Jira database). Jira Done staleness, owner tasks, and Confluence bylines operate natively across the shared Confluence+Jira site installation.
 
-## Hallucination & Safety Guardrails
+## Grounding & Safety Guardrails
 
-1. **Verbatim Quote Grounding:** Extracted decisions must pass `quoteAppearsIn(source_quote, pageText)`. Decision IDs hash `pageId + normalised source_quote`, preserving dismissals, links, and supersession flags across unrelated page edits.
+1. **Verbatim Quote Grounding:** Extracted decisions must pass `quoteAppearsIn(source_quote, pageText)` and reference real decision IDs (while AI-generated statement/explanation prose remains advisory). Decision IDs hash `pageId + normalised source_quote`, preserving dismissals, links, and supersession flags across unrelated page edits.
 2. **Citation Grounding:** Checker & staleness outputs are dropped unless `decision_id` matches an existing candidate row and meets confidence thresholds.
 3. **Atomic Idempotency:** Claim-first `INSERT IGNORE` primary keys (`claimFinding`, `claimAudit`) and content hashes (`pages.content_hash`, `issue_checks.content_hash`) guarantee retries never post duplicate Jira/PR comments or stale-owner tasks.
-4. **Object-Level AuthZ:** User-triggered resolvers and Rovo/MCP tools validate visibility via `api.asUser()` (Jira issue visibility, Confluence space visibility, Jira `ADMINISTER` permission on settings).
+4. **Fail-Closed AuthZ & Warm-Container Isolation:** Settings always read directly from tenant-scoped Forge SQL (no module cache), migration readiness is keyed by `installationAri.installationId`, Confluence space+page visibility (`asUser()`) and `dismiss-finding` fail closed on restricted or inaccessible targets.
 

@@ -27,6 +27,20 @@ export async function updatePageTeam(pageId: string, teamId: string, ownerTeamNa
 
 export async function deletePage(pageId: string): Promise<void> {
   await ensureSchema();
+  const existing = await sql
+    .prepare<{ id: string }>('SELECT id FROM decisions WHERE page_id = ?')
+    .bindParams(pageId)
+    .execute();
+  const ids = existing.rows.map((r) => r.id).filter(Boolean);
+  if (ids.length > 0) {
+    const placeholders = ids.map(() => '?').join(', ');
+    await sql
+      .prepare(
+        `UPDATE findings SET status = 'resolved', resolved_by = 'decision-removed' WHERE status = 'open' AND decision_id IN (${placeholders})`,
+      )
+      .bindParams(...ids)
+      .execute();
+  }
   await sql.prepare('DELETE FROM decisions WHERE page_id = ?').bindParams(pageId).execute();
   await sql.prepare('DELETE FROM pages WHERE page_id = ?').bindParams(pageId).execute();
 }

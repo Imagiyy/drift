@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { addPullRequestComment, getPullRequest, getPullRequestDiff } from '../atlassian/bitbucket';
 import { CONFIG } from '../config';
 import * as repo from '../db/repo';
@@ -64,7 +63,7 @@ export async function checkPullRequest(params: CheckPullRequestParams): Promise<
   const { decisions, decisionsSource } = await resolveDecisionsForPullRequest({
     workspace,
     repoSlug,
-    ref: pr.sourceCommit || pr.sourceBranch || pr.destinationBranch || 'main',
+    destinationBranch: pr.destinationBranch || 'main',
     repoWebUrl,
   });
 
@@ -106,7 +105,6 @@ export async function checkPullRequest(params: CheckPullRequestParams): Promise<
   const already = await repo.reportedDecisionIds('bitbucket-pr', targetId);
   const fresh = findings.filter((f) => !already.has(f.decision.id));
   const claimed: Array<EnrichedFinding & { findingId: string }> = [];
-  const claimedMirrorIds: string[] = [];
 
   for (const f of fresh) {
     const res = await repo.claimFinding({
@@ -120,42 +118,7 @@ export async function checkPullRequest(params: CheckPullRequestParams): Promise<
       confidence: f.confidence,
       context: contextJson,
     });
-    if (res.claimed) {
-      claimed.push({ ...f, findingId: res.id });
-      for (const issueKey of jiraKeys) {
-        const mirror = await repo.claimFinding({
-          target_type: 'jira',
-          target_id: issueKey,
-          decision_id: f.decision.id,
-          decision_statement: f.decision.statement,
-          verdict: f.verdict,
-          explanation: `[PR #${pr.id}: ${pr.title}] ${f.explanation}`,
-          suggestion: f.suggestion,
-          confidence: f.confidence,
-          context: contextJson,
-        });
-        if (mirror.claimed) claimedMirrorIds.push(mirror.id);
-      }
-    }
-  }
-
-  for (const issueKey of jiraKeys) {
-    if (claimed.length === 0) break;
-    const linkId = createHash('sha256').update(`pr-link\0${targetId}\0${issueKey}`).digest('hex').slice(0, 32);
-    await repo.claimAudit({
-      id: linkId,
-      actorAccountId: 'drift-system',
-      action: 'pr.linked_to_issue',
-      targetType: 'jira',
-      targetId: issueKey,
-      details: {
-        prTargetId: targetId,
-        prId,
-        repo: `${workspace}/${repoSlug}`,
-        prUrl: pr.url,
-        findingIds: claimed.map((c) => c.findingId),
-      },
-    });
+    if (res.claimed) claimed.push({ ...f, findingId: res.id });
   }
 
   if (claimed.length > 0) {
@@ -178,11 +141,11 @@ export async function checkPullRequest(params: CheckPullRequestParams): Promise<
               sourceQuote: f.decision.source_quote,
               findingId: f.findingId,
             })),
+            jiraKeys,
           ),
         );
       } catch (e) {
         for (const f of claimed) await repo.deleteFindingById(f.findingId);
-        for (const id of claimedMirrorIds) await repo.deleteFindingById(id);
         throw e;
       }
     }

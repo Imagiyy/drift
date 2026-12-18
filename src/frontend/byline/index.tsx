@@ -44,14 +44,14 @@ function BylinePopupApp() {
     );
   }
 
-  const handleReindex = async () => {
+  const handleReindex = async (clearStale = false) => {
     setQueueing(true);
     setNotice(undefined);
     setActionError(undefined);
     for (const timer of pollTimers.current) clearTimeout(timer);
     pollTimers.current = [];
     try {
-      await invoke('reindexPage', { pageId });
+      await invoke('reindexPage', { pageId, clearStale });
       setNotice('Re-index queued. Refreshing automatically in a few seconds...');
       pollTimers.current = [setTimeout(() => void reload(), 4000), setTimeout(() => void reload(), 10000)];
     } catch (e) {
@@ -82,8 +82,8 @@ function BylinePopupApp() {
           <Button appearance="subtle" isDisabled={loading} onClick={() => void reload()}>
             Refresh
           </Button>
-          <Button appearance="primary" isDisabled={queueing} onClick={() => void handleReindex()}>
-            {queueing ? 'Queueing...' : 'Re-index page'}
+          <Button appearance="primary" isDisabled={queueing} onClick={() => void handleReindex(staleCount > 0)}>
+            {queueing ? 'Queueing...' : staleCount > 0 ? 'Mark reviewed & re-index' : 'Re-index page'}
           </Button>
         </Inline>
       </Inline>
@@ -93,7 +93,7 @@ function BylinePopupApp() {
       {staleCount > 0 ? (
         <SectionMessage appearance="warning">
           <Text>
-            {`${staleCount} decision${staleCount === 1 ? ' is' : 's are'} flagged as possibly stale because shipped work diverged. Update the page text and click Re-index page to clear the warning.`}
+            {`${staleCount} decision${staleCount === 1 ? ' is' : 's are'} flagged as possibly stale because shipped work diverged. Update the page text or click Mark reviewed & re-index to clear the warning.`}
           </Text>
         </SectionMessage>
       ) : null}

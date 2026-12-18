@@ -5,6 +5,7 @@ import * as repo from '../../db/repo';
 import type { DashboardMetrics } from '../../db/repo';
 import { errMessage, log } from '../../lib/log';
 import { getSettings } from '../../services/settings';
+import { filterVisibleDecisionsForUser } from '../../services/visibility';
 import type { DecisionStatus } from '../../types/decision';
 import { enqueuePages } from '../triggers/confluence';
 
@@ -45,16 +46,11 @@ export async function getDashboardDataForUser(): Promise<DashboardData> {
   ]);
 
   const visibleSpaces = spaceResult.spaces;
-  const visibleSpaceKeys = new Set(visibleSpaces.map((s) => s.key));
-  const filteredDecisions = spaceResult.available
-    ? rawDecisions.filter(
-        (d) =>
-          !d.space_key ||
-          d.page_id.startsWith('repo:') ||
-          d.source_kind === 'repo' ||
-          visibleSpaceKeys.has(d.space_key),
-      )
-    : rawDecisions;
+  const visibleSpaceKeys = spaceResult.available ? new Set(visibleSpaces.map((s) => s.key)) : new Set<string>();
+  const filteredDecisions = await filterVisibleDecisionsForUser(rawDecisions, {
+    allowRepo: true,
+    visibleSpaceKeys,
+  });
 
   const ownerNames = new Map<string, string | undefined>();
   const uniqueOwners = Array.from(new Set(filteredDecisions.map((d) => d.owner_account_id).filter(Boolean))).slice(

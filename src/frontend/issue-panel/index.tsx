@@ -17,6 +17,10 @@ import { useResolver } from '../shared/hooks/useResolver';
 interface ListResponse {
   issueKey: string;
   findings: PanelFindingView[];
+  lastCheck?: {
+    consideredCount: number;
+    totalDecisions: number;
+  };
 }
 
 function IssuePanelApp() {
@@ -79,6 +83,9 @@ function IssuePanelApp() {
   const findings = data?.findings ?? [];
   const openCount = findings.filter((f) => f.status === 'open').length;
   const visibleError = actionError ?? error;
+  const lastCheck = data?.lastCheck;
+  const partialCoverage =
+    lastCheck && lastCheck.totalDecisions > 0 && lastCheck.consideredCount < lastCheck.totalDecisions;
 
   return (
     <Stack space="space.150">
@@ -93,6 +100,16 @@ function IssuePanelApp() {
           </Button>
         </Inline>
       </Inline>
+
+      {partialCoverage ? (
+        <SectionMessage appearance="information">
+          <Text>
+            {lastCheck.consideredCount === 0
+              ? `Keyword ranking matched 0 of ${lastCheck.totalDecisions} active decisions on this ticket; synonym-only rules may not be checked.`
+              : `Last check evaluated top ${lastCheck.consideredCount} keyword-matched decisions of ${lastCheck.totalDecisions} active rules.`}
+          </Text>
+        </SectionMessage>
+      ) : null}
 
       {notice ? (
         <SectionMessage appearance="information">

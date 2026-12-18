@@ -14,7 +14,7 @@ Verdicts:
 
 Do NOT report a finding when:
 - the change is unrelated to the decision
-- the change uses an explicitly allowed exception or recommended alternative (e.g. JSONB in PostgreSQL instead of a document DB, GraphQL in an internal BFF when public APIs stay REST, ephemeral OAuth state in Redis, expand-and-contract migrations, or redact() on logs)
+- the change explicitly follows a documented exception, recommended alternative, or scoped boundary stated in the decision itself
 Silence is better than noise: false alarms destroy trust.
 
 Rules:

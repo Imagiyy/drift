@@ -30,14 +30,22 @@ export async function checkIssue(
     if (existingHash === textHash) return { status: 'skipped', reason: 'unchanged' };
   }
 
-  const { findings, considered } = await checkChange('jira-issue', text);
+  const { findings, considered, totalDecisions } = await checkChange('jira-issue', text, {
+    filterForUser: asUser ?? false,
+  });
   if (findings.length === 0) {
-    if (post) await repo.upsertIssueCheckHash(issue.key, textHash);
-    return { status: 'clean', considered };
+    if (post) await repo.upsertIssueCheckHash(issue.key, textHash, considered, totalDecisions);
+    return { status: 'clean', considered, totalDecisions };
   }
 
   if (!post) {
-    return { status: 'flagged', posted: 0, findings: findings.map((f) => ({ ...f, findingId: '' })) };
+    return {
+      status: 'flagged',
+      posted: 0,
+      considered,
+      totalDecisions,
+      findings: findings.map((f) => ({ ...f, findingId: '' })),
+    };
   }
 
   const already = await repo.reportedDecisionIds('jira', issue.key);
@@ -88,9 +96,9 @@ export async function checkIssue(
     }
   }
 
-  await repo.upsertIssueCheckHash(issue.key, textHash);
+  await repo.upsertIssueCheckHash(issue.key, textHash, considered, totalDecisions);
   log.info('check.issue', { issueKey, findings: findings.length, posted: claimed.length });
-  return { status: 'flagged', posted: claimed.length, findings: claimed };
+  return { status: 'flagged', posted: claimed.length, considered, totalDecisions, findings: claimed };
 }
 
 /**

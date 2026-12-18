@@ -21,7 +21,7 @@ function escapeBlockquote(text: string): string {
     .join('\n');
 }
 
-export function buildPrFindingsMarkdown(findings: PrFindingCommentItem[]): string {
+export function buildPrFindingsMarkdown(findings: PrFindingCommentItem[], referencedJiraKeys: string[] = []): string {
   const conflicts = findings.filter((f) => f.verdict === 'conflict').length;
   const risks = findings.length - conflicts;
   const parts: string[] = [];
@@ -29,6 +29,10 @@ export function buildPrFindingsMarkdown(findings: PrFindingCommentItem[]): strin
   if (risks) parts.push(`${risks} risk${risks === 1 ? '' : 's'}`);
 
   const lines: string[] = [PR_COMMENT_MARKER, `### Drift — ${parts.join(', ') || 'decision review'}`, ''];
+  if (referencedJiraKeys.length > 0) {
+    lines.push(`Referenced Jira issues: ${referencedJiraKeys.join(', ')}`);
+    lines.push('');
+  }
 
   for (const f of findings) {
     const label = f.verdict === 'conflict' ? '**CONFLICT**' : '**RISK**';

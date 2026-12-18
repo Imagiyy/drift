@@ -99,6 +99,28 @@ export async function createIssueTask(input: {
   return (await res.json()) as { id: string; key: string };
 }
 
+export interface JiraProjectSummary {
+  id: string;
+  key: string;
+  name: string;
+}
+
+/** List accessible Jira projects (for stale-task project routing and Settings UI). */
+export async function listJiraProjects(asUser = false, limit = 25): Promise<JiraProjectSummary[]> {
+  try {
+    const client = asUser ? api.asUser() : api.asApp();
+    const safeLimit = Math.max(1, Math.min(100, Math.trunc(Number(limit) || 25)));
+    const res = await client.requestJira(route`/rest/api/3/project/search?maxResults=${String(safeLimit)}`);
+    if (!res?.ok) return [];
+    const data = (await res.json()) as { values?: Array<{ id?: string; key?: string; name?: string }> };
+    return (data.values ?? [])
+      .filter((p): p is { id: string; key: string; name: string } => Boolean(p.key))
+      .map((p) => ({ id: p.id ?? p.key, key: p.key, name: p.name ?? p.key }));
+  } catch {
+    return [];
+  }
+}
+
 /** Check whether the invoking user holds global Jira ADMINISTER permission (`asUser()`). */
 export async function isJiraAdminAsUser(): Promise<boolean> {
   const res = await api.asUser().requestJira(route`/rest/api/3/mypermissions?permissions=ADMINISTER`);

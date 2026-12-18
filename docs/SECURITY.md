@@ -8,12 +8,12 @@
 
 | Entry point | Mechanism | AuthN / AuthZ control | Underlying privilege |
 |---|---|---|---|
-| `issue-panel-resolver` (`jira:issuePanel`) | UI Kit bridge `invoke()` | `asUser()` issue visibility check (`getIssue(..., true)`) + issue ownership check on `findingId` | Reads/updates `findings` only for visible issue |
+| `issue-panel-resolver` (`jira:issuePanel`) | UI Kit bridge `invoke()` | `asUser()` issue visibility check (`getIssue(..., true)`), issue ownership check on `findingId`, and `asUser()` Confluence quote/link filter | Reads/updates `findings` only for visible issue |
 | `byline-resolver` (`confluence:contentBylineItem`) | UI Kit bridge `invoke()` | `asUser()` page visibility check (`canViewPageAsUser`) | Reads decisions for that page; queues re-index |
-| `dashboard-resolver` (`confluence:globalPage`) | UI Kit bridge `invoke()` | `asUser()` visible spaces filter (`listSpaces`); `asUser()` space page listing on onboarding index | Never exposes decisions from hidden Confluence spaces |
+| `dashboard-resolver` (`confluence:globalPage`) | UI Kit bridge `invoke()` | Fail-closed `asUser()` space+page visibility filter (`filterVisibleDecisionsForUser`); `asUser()` space page listing on onboarding index | Never exposes decisions from hidden Confluence spaces or restricted pages |
 | `settings-resolver` (`jira:adminPage`) | UI Kit bridge `invoke()` | `isJiraAdminAsUser()` (`/rest/api/3/mypermissions?permissions=ADMINISTER`) on read, write, and admin index | Admin-only read/write of `settings` and audit log |
-| Rovo & MCP actions (`find-decisions`, `check-change`, `check-issue`, `context-brief`, `get-context`, `explain-why`, `index-space`, `dismiss-finding`) | `rovo:agent` / `rovo:mcp` | Strict input validation + `asUser()` Jira issue and Confluence space checks before returning or mutating issue/page data | User-scoped access across Confluence & Jira |
-| `decision-bridge` (`webtrigger`, `response.type: static`) | Inbound HTTPS webhook | Fail-closed HMAC-SHA256 (`timingSafeEqual`) over `timestamp.body` with 300 s replay window (`src/lib/hmac.ts`) | Upserts synced decision snapshots after verified signature |
+| Rovo & MCP actions (`find-decisions`, `check-change`, `check-issue`, `context-brief`, `get-context`, `explain-why`, `index-space`, `dismiss-finding`) | `rovo:agent` / `rovo:mcp` | Strict input validation + fail-closed `asUser()` Jira issue, Bitbucket PR (on `dismiss-finding`), and Confluence space+page visibility checks | User-scoped access across Confluence & Jira |
+| `decision-bridge` (`bitbucket/` companion `webtrigger`, `response.type: static`) | Inbound HTTPS webhook | Fail-closed HMAC-SHA256 (`timingSafeEqual`) over `timestamp.body`, 300 s window, plus SQL `claimAudit` signature replay guard | Upserts synced decision snapshots into Bitbucket workspace SQL only |
 | Product triggers (`page-trigger`, `issue-trigger`, `issue-assign-trigger`, `pr-trigger`) & consumers | Forge async events (`@forge/events`) | Platform-authenticated event delivery; `ignoreSelf: true` on Jira triggers | `asApp()` background indexing, checking, comments |
 | Scheduled maintenance (`daily-maintenance`) | `scheduledTrigger` (`day`) | Platform-invoked headless timer | Prunes expired `links`, syncs cache/bylines, deduplicated tasks |
 
@@ -38,8 +38,9 @@
 ## 3. Hardening Implemented in Phase 7
 
 1. **Rovo `index-space` authorization (`src/handlers/actions/indexSpace.ts`)**: Switched from `asApp()` to `listSpacePageIds(spaceKey, 1000, true)` (`asUser()`) so non-authorized users cannot trigger indexing of restricted Confluence spaces.
-2. **Confluence space visibility filtering (`findDecisions`, `getContext`, `checkChangeAction`, `dashboard`)**: Uses `listVisibleSpaceKeysAsUser()` (`asUser()`) so users only see decisions originating from Confluence spaces they are permitted to view.
-3. **Stateless warm-container isolation (`src/atlassian/confluence.ts`, `src/atlassian/users.ts`)**: Eliminated module-scoped `spaceKeyCache` and `users` cache maps so warm Forge Lambda containers retain zero cross-invocation user/space state.
+2. **Fail-closed Confluence space + page visibility (`src/services/visibility.ts`)**: Uses paginated `listVisibleSpaceKeysAsUser()` + `filterAccessiblePageIdsAsUser()` (`asUser()`) and fails closed on API error or unavailability across `findDecisions`, `getContext`, `checkChange`, `checkIssue`, `contextBrief`, `whyChain`, `issuePanel`, and `dashboard`.
+3. **Zero settings cache & per-installation schema isolation (`src/services/settings.ts`, `src/db/schema.ts`, `src/atlassian/confluence.ts`, `src/atlassian/users.ts`)**: Removed all module-level settings/user/space caches and keyed migration readiness strictly by `getAppContext().installationAri.installationId` (never globally across sites).
+4. **PR rule tampering, dismissal authz, and bridge hardening (`src/services/pullRequests.ts`, `src/handlers/actions/dismissFinding.ts`, `src/handlers/webtriggers/decisionBridge.ts`)**: Removed `decision-bridge` from site `manifest.yml`, added SQL signature replay protection on `decision-bridge`, restricted ADR reads strictly to `pr.destinationBranch`, and enforced fail-closed authz on non-Jira `dismiss-finding` targets.
 
 ---
 

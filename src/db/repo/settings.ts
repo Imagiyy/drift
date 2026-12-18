@@ -10,6 +10,7 @@ export interface SettingsRow {
   comment_mode: string;
   extract_model: string;
   check_model: string;
+  stale_task_project_key?: string;
   updated_at: string;
 }
 
@@ -26,14 +27,15 @@ export async function upsertSettingsRow(row: Omit<SettingsRow, 'id' | 'updated_a
   const ts = mysqlNow();
   await sql
     .prepare(
-      `INSERT INTO settings (id, watched_spaces, min_finding_confidence, min_decision_confidence, comment_mode, extract_model, check_model, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO settings (id, watched_spaces, min_finding_confidence, min_decision_confidence, comment_mode, extract_model, check_model, stale_task_project_key, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE watched_spaces = VALUES(watched_spaces),
          min_finding_confidence = VALUES(min_finding_confidence),
          min_decision_confidence = VALUES(min_decision_confidence),
          comment_mode = VALUES(comment_mode),
          extract_model = VALUES(extract_model),
          check_model = VALUES(check_model),
+         stale_task_project_key = VALUES(stale_task_project_key),
          updated_at = VALUES(updated_at)`,
     )
     .bindParams(
@@ -44,6 +46,7 @@ export async function upsertSettingsRow(row: Omit<SettingsRow, 'id' | 'updated_a
       row.comment_mode,
       row.extract_model,
       row.check_model,
+      (row.stale_task_project_key ?? '').slice(0, 32),
       ts,
     )
     .execute();

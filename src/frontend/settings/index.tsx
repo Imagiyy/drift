@@ -35,6 +35,7 @@ function SettingsApp() {
   const [minDecisionConfidence, setMinDecisionConfidence] = useState('0.5');
   const [extractModel, setExtractModel] = useState('claude-haiku-5-5');
   const [checkModel, setCheckModel] = useState('claude-sonnet-5-5');
+  const [staleTaskProjectKey, setStaleTaskProjectKey] = useState('');
   const [spaceToIndex, setSpaceToIndex] = useState('ENG');
 
   const load = async () => {
@@ -49,6 +50,7 @@ function SettingsApp() {
       setMinDecisionConfidence(String(res.settings.minDecisionConfidence));
       setExtractModel(res.settings.extractModel);
       setCheckModel(res.settings.checkModel);
+      setStaleTaskProjectKey(res.settings.staleTaskProjectKey ?? '');
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -81,6 +83,7 @@ function SettingsApp() {
         minDecisionConfidence: Number(minDecisionConfidence),
         extractModel,
         checkModel,
+        staleTaskProjectKey,
       });
       setWatchedSpaces(saved.watchedSpaces);
       setExtraSpaces('');
@@ -121,6 +124,10 @@ function SettingsApp() {
     label: m,
     value: m,
   }));
+  const projectOptions = [
+    { label: 'Auto-detect from related Jira issue or first project', value: '' },
+    ...(data?.projects ?? []).map((p) => ({ label: `${p.name} (${p.key})`, value: p.key })),
+  ];
   const knownSpaceKeys = new Set((data?.spaces ?? []).map((s) => s.key));
   const customWatched = watchedSpaces.filter((k) => !knownSpaceKeys.has(k));
 
@@ -226,6 +233,18 @@ function SettingsApp() {
                 />
               </Stack>
             </Inline>
+          </Stack>
+
+          <Stack space="space.100">
+            <Heading as="h3">Default Jira project for stale-decision tasks</Heading>
+            <Select
+              options={projectOptions}
+              value={projectOptions.find((o) => o.value === staleTaskProjectKey) ?? projectOptions[0]}
+              onChange={(opt) => {
+                const v = (opt as { value?: string } | null)?.value;
+                setStaleTaskProjectKey(v ?? '');
+              }}
+            />
           </Stack>
 
           <Inline space="space.100">

@@ -16,6 +16,7 @@ import {
   mockChat,
   mockExecuteRaw,
   mockPrepare,
+  mockRequestBitbucket,
   mockRequestConfluence,
   mockRequestJira,
   queuePushes,
@@ -26,35 +27,75 @@ describe('Rovo and MCP action handlers', () => {
     resetSettingsCache();
   });
 
-  it('findDecisions returns note when empty and ranked results when indexed', async () => {
+  it('findDecisions filters by space and page access and fails closed on Confluence errors', async () => {
     const empty = await findDecisions({ query: 'postgres' });
     expect(empty).toMatchObject({ decisions: [] });
 
-    const d1 = makeDecision({ id: 'd-1', statement: 'Use PostgreSQL for billing data', space_key: 'ENG' });
-    const dSecret = makeDecision({ id: 'd-sec', statement: 'PostgreSQL secret treasury rule', space_key: 'SEC' });
-    mockRequestConfluence.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => ({ results: [{ key: 'ENG' }] }),
+    const dVisible = makeDecision({
+      id: 'd-1',
+      page_id: 'p-pub',
+      statement: 'Use PostgreSQL for billing data',
+      space_key: 'ENG',
+    });
+    const dRestrictedPageSameSpace = makeDecision({
+      id: 'd-priv-page',
+      page_id: 'p-priv',
+      statement: 'PostgreSQL restricted executive rule',
+      space_key: 'ENG',
+    });
+    const dSecretSpace = makeDecision({
+      id: 'd-sec',
+      page_id: 'p-sec',
+      statement: 'PostgreSQL secret treasury rule',
+      space_key: 'SEC',
+    });
+
+    mockRequestConfluence.mockImplementation(async (url: string) => {
+      if (url.includes('/wiki/api/v2/spaces')) {
+        return { ok: true, status: 200, json: async () => ({ results: [{ key: 'ENG' }] }) };
+      }
+      if (url.includes('/wiki/api/v2/pages/p-pub')) return { ok: true, status: 200 };
+      if (url.includes('/wiki/api/v2/pages/p-priv')) return { ok: false, status: 404 };
+      return { ok: false, status: 404 };
     });
     mockPrepare.mockImplementation((query?: string) => {
       const bound = {
-        execute: vi.fn(async () => (query?.includes('FROM decisions') ? { rows: [d1, dSecret] } : { rows: [] })),
+        execute: vi.fn(async () =>
+          query?.includes('FROM decisions')
+            ? { rows: [dVisible, dRestrictedPageSameSpace, dSecretSpace] }
+            : { rows: [] },
+        ),
       };
       return { bindParams: vi.fn(() => bound), execute: bound.execute };
     });
 
-    const found = (await findDecisions({ query: 'PostgreSQL billing' })) as { decisions: Array<{ id: string }> };
-    expect(found.decisions).toHaveLength(1);
-    expect(found.decisions[0]?.id).toBe('d-1');
+    const found = (await findDecisions({ query: 'PostgreSQL rule' })) as { decisions: Array<{ id: string }> };
+    expect(found.decisions.map((d) => d.id)).toEqual(['d-1']);
+
+    // Fail closed when Confluence spaces lookup returns 403/500 or throws.
+    mockRequestConfluence.mockRejectedValueOnce(new Error('503 Confluence unavailable'));
+    const failedClosed = (await findDecisions({ query: 'PostgreSQL rule' })) as { decisions: Array<{ id: string }> };
+    expect(failedClosed.decisions).toEqual([]);
   });
 
-  it('checkChangeAction validates input length and formats verdict', async () => {
+  it('checkChangeAction validates input length, filters visible pages, and formats verdict', async () => {
     expect(await checkChangeAction({ change: 'too short' })).toEqual({
       error: 'Provide the change to check (a diff, plan, or description).',
     });
 
-    const d1 = makeDecision({ id: 'd-1', statement: 'New services must not introduce MongoDB' });
+    const d1 = makeDecision({
+      id: 'd-1',
+      page_id: 'p-1',
+      space_key: 'ENG',
+      statement: 'New services must not introduce MongoDB',
+    });
+    mockRequestConfluence.mockImplementation(async (url: string) => {
+      if (url.includes('/wiki/api/v2/spaces')) {
+        return { ok: true, status: 200, json: async () => ({ results: [{ key: 'ENG' }] }) };
+      }
+      if (url.includes('/wiki/api/v2/pages/p-1')) return { ok: true, status: 200 };
+      return { ok: false, status: 404 };
+    });
     mockExecuteRaw.mockResolvedValue({ rows: [] });
     mockPrepare.mockImplementation((query?: string) => {
       const bound = {
@@ -189,6 +230,23 @@ describe('Rovo and MCP action handlers', () => {
     expect(res).toEqual({ error: 'No finding with id f-secret.' });
   });
 
+  it('dismissFinding refuses Bitbucket PR or unknown findings when caller lacks Bitbucket access', async () => {
+    mockRequestBitbucket.mockRejectedValueOnce(new Error('No Bitbucket scopes on site app'));
+    mockPrepare.mockImplementation((query = '') => {
+      const bound = {
+        execute: vi.fn(async () =>
+          query.includes('SELECT * FROM findings WHERE id = ?')
+            ? { rows: [{ id: 'f-pr-1', target_type: 'bitbucket-pr', target_id: 'ws/repo#7' }] }
+            : { rows: [] },
+        ),
+      };
+      return { bindParams: vi.fn(() => bound), execute: bound.execute };
+    });
+
+    const res = await dismissFinding({ findingId: 'f-pr-1' }, { accountId: 'u-42' });
+    expect(res).toEqual({ error: 'No finding with id f-pr-1.' });
+  });
+
   it('dismissFinding returns an error when missing without writing audit', async () => {
     const boundCalls: unknown[][] = [];
     mockPrepare.mockImplementation(() => {
@@ -216,8 +274,17 @@ describe('Rovo and MCP action handlers', () => {
 
     const dec = makeDecision({
       id: 'd-billing',
+      page_id: 'p-1',
+      space_key: 'ENG',
       statement: 'Billing must not call Ledger HTTP',
       tags: 'billing,ledger',
+    });
+    mockRequestConfluence.mockImplementation(async (url: string) => {
+      if (url.includes('/wiki/api/v2/spaces')) {
+        return { ok: true, status: 200, json: async () => ({ results: [{ key: 'ENG' }] }) };
+      }
+      if (url.includes('/wiki/api/v2/pages/p-1')) return { ok: true, status: 200 };
+      return { ok: false, status: 404 };
     });
     mockRequestJira.mockResolvedValueOnce({ ok: false, status: 404 });
     mockPrepare.mockImplementation((query = '') => {
@@ -266,7 +333,7 @@ describe('Rovo and MCP action handlers', () => {
     expect(res.openFindings.map((f) => f.findingId)).toEqual(['f-pr']);
   });
 
-  it('decisionBridge webtrigger enforces HMAC auth and syncs valid payloads', async () => {
+  it('decisionBridge webtrigger enforces HMAC auth, blocks replays, and syncs valid payloads', async () => {
     const prev = process.env.DRIFT_BRIDGE_SECRET;
     process.env.DRIFT_BRIDGE_SECRET = 'bridge-secret';
     try {
@@ -291,11 +358,26 @@ describe('Rovo and MCP action handlers', () => {
       const ts = String(Math.floor(Date.now() / 1000));
       const sig = signHmacPayload('bridge-secret', ts, payload);
 
+      const seenReplays = new Set<string>();
       mockExecuteRaw.mockResolvedValue({ rows: [] });
-      mockPrepare.mockImplementation(() => {
-        const bound = { execute: vi.fn(async () => ({ rows: [] })) };
+      mockPrepare.mockImplementation((query = '') => {
+        const bound = {
+          args: [] as unknown[],
+          execute: vi.fn(async () => {
+            if (query.includes('INSERT IGNORE INTO audit')) {
+              const id = String(bound.args[0]);
+              if (seenReplays.has(id)) return { rows: { affectedRows: 0 } };
+              seenReplays.add(id);
+              return { rows: { affectedRows: 1 } };
+            }
+            return { rows: [] };
+          }),
+        };
         return {
-          bindParams: vi.fn(() => bound),
+          bindParams: vi.fn((...args: unknown[]) => {
+            bound.args = args;
+            return bound;
+          }),
           execute: bound.execute,
         };
       });
@@ -305,6 +387,13 @@ describe('Rovo and MCP action handlers', () => {
         headers: { 'x-drift-signature': [sig], 'x-drift-timestamp': [ts] },
       });
       expect(okRes).toEqual({ outputKey: 'synced' });
+
+      // Exact replay of the same signed request within 300s is blocked.
+      const replayRes = await decisionBridge({
+        body: payload,
+        headers: { 'x-drift-signature': [sig], 'x-drift-timestamp': [ts] },
+      });
+      expect(replayRes).toEqual({ outputKey: 'unauthorized' });
 
       const badBody = 'not-json';
       const badRes = await decisionBridge({
@@ -325,8 +414,16 @@ describe('Rovo and MCP action handlers', () => {
     const d = makeDecision({
       id: 'd-why',
       page_id: 'p-4',
+      space_key: 'ENG',
       page_title: 'ADR-004',
       statement: 'Billing uses Kafka events',
+    });
+    mockRequestConfluence.mockImplementation(async (url: string) => {
+      if (url.includes('/wiki/api/v2/spaces')) {
+        return { ok: true, status: 200, json: async () => ({ results: [{ key: 'ENG' }] }) };
+      }
+      if (url.includes('/wiki/api/v2/pages/p-4')) return { ok: true, status: 200 };
+      return { ok: false, status: 404 };
     });
     mockPrepare.mockImplementation((query = '') => {
       const bound = {

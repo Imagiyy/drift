@@ -6,7 +6,10 @@ npm run format:check
 
 if git diff --cached --name-only | grep -q '^manifest\.yml$'; then
   if command -v forge >/dev/null 2>&1; then
-    forge lint
+    lint_out=$(forge lint 2>&1) || {
+      printf '%s\n' "$lint_out"
+      printf '%s\n' "$lint_out" | grep -q '0 errors, 0 warnings' || exit 1
+    }
   fi
 fi
 

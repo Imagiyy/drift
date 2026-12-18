@@ -4,6 +4,7 @@ import { getIssue } from '../../atlassian/jira';
 import { CONFIG } from '../../config';
 import * as repo from '../../db/repo';
 import { errMessage, log } from '../../lib/log';
+import { filterVisibleDecisionsForUser } from '../../services/visibility';
 
 const checkQueue = new Queue({ key: CONFIG.queues.check });
 
@@ -48,14 +49,23 @@ async function assertCanViewIssue(issueKey: string): Promise<void> {
 export async function listIssueFindingsForUser(
   payload: Record<string, unknown> | undefined,
   context: ResolverContext | undefined,
-): Promise<{ issueKey: string; findings: PanelFindingView[] }> {
+): Promise<{
+  issueKey: string;
+  findings: PanelFindingView[];
+  lastCheck?: { consideredCount: number; totalDecisions: number };
+}> {
   const issueKey = resolveIssueKey(payload, context);
   await assertCanViewIssue(issueKey);
-  const [findings, decisions] = await Promise.all([
+  const [findings, decisions, checkInfo] = await Promise.all([
     repo.listFindings('jira', issueKey),
     repo.listDecisions(2000, true),
+    repo.getIssueCheckInfo(issueKey),
   ]);
-  const byId = new Map(decisions.map((d) => [d.id, d]));
+  const citedIds = new Set(findings.map((f) => f.decision_id));
+  const citedDecisions = decisions.filter((d) => citedIds.has(d.id));
+  const visibleCited =
+    citedDecisions.length > 0 ? await filterVisibleDecisionsForUser(citedDecisions, { allowRepo: true }) : [];
+  const byId = new Map(visibleCited.map((d) => [d.id, d]));
 
   return {
     issueKey,
@@ -75,6 +85,14 @@ export async function listIssueFindingsForUser(
         createdAt: f.created_at,
       };
     }),
+    ...(checkInfo
+      ? {
+          lastCheck: {
+            consideredCount: Number(checkInfo.considered_count ?? 0),
+            totalDecisions: Number(checkInfo.total_decisions ?? 0),
+          },
+        }
+      : {}),
   };
 }
 

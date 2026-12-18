@@ -23,6 +23,9 @@ modules:
     - key: pr-consumer
       queue: drift-pr
       function: check-pr-consumer-fn
+    - key: stale-consumer
+      queue: drift-stale
+      function: stale-check-fn
 
   bitbucket:mergeCheck:
     - key: drift-merge-check
@@ -60,6 +63,9 @@ modules:
       timeoutSeconds: 900
     - key: check-pr-consumer-fn
       handler: index.checkPullRequestConsumer
+      timeoutSeconds: 900
+    - key: stale-check-fn
+      handler: index.staleConsumer
       timeoutSeconds: 900
     - key: merge-check-fn
       handler: index.mergeCheck

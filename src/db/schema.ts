@@ -1,3 +1,4 @@
+import { getAppContext } from '@forge/api';
 import { migrationRunner } from '@forge/sql';
 import { log } from '../lib/log';
 
@@ -130,9 +131,33 @@ const MIGRATIONS: Array<[string, string]> = [
       ADD COLUMN team_id VARCHAR(128) NOT NULL DEFAULT '',
       ADD COLUMN owner_team_name VARCHAR(255) NOT NULL DEFAULT ''`,
   ],
+  [
+    'v011_settings_stale_project',
+    `ALTER TABLE settings
+      ADD COLUMN stale_task_project_key VARCHAR(32) NOT NULL DEFAULT ''`,
+  ],
+  [
+    'v012_issue_checks_coverage',
+    `ALTER TABLE issue_checks
+      ADD COLUMN considered_count INT NOT NULL DEFAULT 0,
+      ADD COLUMN total_decisions INT NOT NULL DEFAULT 0`,
+  ],
 ];
 
-let ready: Promise<void> | undefined;
+const readyByInstall = new Map<string, Promise<void>>();
+const MAX_CACHED_INSTALLS = 200;
+
+function currentInstallKey(): string | undefined {
+  try {
+    const ctx = getAppContext();
+    const id = ctx?.installationAri?.installationId?.trim();
+    if (id) return id;
+    const ari = ctx?.installationAri ? String(ctx.installationAri).trim() : '';
+    return ari || undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 export async function runMigrations(): Promise<string[]> {
   let runner = migrationRunner;
@@ -142,14 +167,30 @@ export async function runMigrations(): Promise<string[]> {
   return applied;
 }
 
-/** Memoised per warm runtime so hot paths don't re-check migrations. */
+export function resetSchemaCache(): void {
+  readyByInstall.clear();
+}
+
+/**
+ * Memoised per `installationId` (never globally across customer sites) so warm
+ * containers avoid repeating DDL checks without leaking migration state across tenants.
+ */
 export function ensureSchema(): Promise<void> {
-  ready ??= runMigrations().then(
+  const key = currentInstallKey();
+  if (!key) {
+    return runMigrations().then(() => undefined);
+  }
+  const existing = readyByInstall.get(key);
+  if (existing) return existing;
+  if (readyByInstall.size >= MAX_CACHED_INSTALLS) readyByInstall.clear();
+
+  const ready = runMigrations().then(
     () => undefined,
     (e) => {
-      ready = undefined;
+      readyByInstall.delete(key);
       throw e;
     },
   );
+  readyByInstall.set(key, ready);
   return ready;
 }

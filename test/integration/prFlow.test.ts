@@ -194,7 +194,7 @@ describe('integration: Bitbucket PR trigger -> consumer -> comment & merge check
       body: { workspace: 'ws', repoSlug: 'lumen-payments', prId: 12 },
     } as never);
     expect(consumerRes).toBeUndefined();
-    expect(findings.size).toBe(2); // 1 for bitbucket-pr + 1 mirrored for PAY-2
+    expect(findings.size).toBe(1); // recorded for bitbucket-pr in Bitbucket install SQL
 
     const blocked = await mergeCheck({
       workspace: { slug: 'ws' },

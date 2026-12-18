@@ -59,26 +59,6 @@ modules:
       function: daily-maintenance-fn
       interval: day
 
-  # ── Static inbound web trigger ──
-  webtrigger:
-    - key: decision-bridge
-      function: decision-bridge-fn
-      response:
-        type: static
-        outputs:
-          - key: synced
-            statusCode: 200
-            contentType: application/json
-            body: '{"ok":true}'
-          - key: unauthorized
-            statusCode: 401
-            contentType: application/json
-            body: '{"error":"unauthorized"}'
-          - key: bad-request
-            statusCode: 400
-            contentType: application/json
-            body: '{"error":"bad_request"}'
-
   # ── Jira issue panel & admin settings (UI Kit) ──
   jira:issuePanel:
     - key: drift-issue-panel
@@ -327,8 +307,6 @@ modules:
       handler: index.driftStatus
     - key: context-brief-fn
       handler: index.contextBriefAction
-    - key: decision-bridge-fn
-      handler: index.decisionBridge
     - key: get-context-fn
       handler: index.getContext
     - key: stale-check-fn

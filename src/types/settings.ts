@@ -7,6 +7,7 @@ export interface Settings {
   commentMode: CommentMode;
   extractModel: string;
   checkModel: string;
+  staleTaskProjectKey: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -16,4 +17,5 @@ export const DEFAULT_SETTINGS: Settings = {
   commentMode: 'comment',
   extractModel: 'claude-haiku-5-5',
   checkModel: 'claude-sonnet-5-5',
+  staleTaskProjectKey: '',
 };

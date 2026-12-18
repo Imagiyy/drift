@@ -36,8 +36,18 @@ describe('issuePanel resolver authorization and actions', () => {
     const f1 = makeFinding({ id: 'f-1', target_id: 'PAY-5', decision_id: 'd-1' });
     const d1 = makeDecision({
       id: 'd-1',
+      page_id: 'p-1',
+      space_key: 'ENG',
       source_quote: 'Billing must never call ledger directly',
       page_title: 'ADR-004',
+    });
+
+    mockRequestConfluence.mockImplementation(async (url: string) => {
+      if (url.includes('/wiki/api/v2/spaces')) {
+        return { ok: true, status: 200, json: async () => ({ results: [{ key: 'ENG' }] }) };
+      }
+      if (url.includes('/wiki/api/v2/pages/p-1')) return { ok: true, status: 200 };
+      return { ok: false, status: 404 };
     });
 
     mockRequestJira.mockResolvedValue({
@@ -195,6 +205,13 @@ describe('Dashboard and Admin Settings resolvers', () => {
       owner_account_id: 'acc-1',
       status: 'active',
     });
+    const restrictedSameSpaceDec = makeDecision({
+      id: 'd-eng-priv',
+      page_id: 'p-eng-priv',
+      space_key: 'ENG',
+      owner_account_id: 'acc-1',
+      status: 'active',
+    });
     const secretDec = makeDecision({
       id: 'd-sec',
       page_id: 'p-secret',
@@ -204,10 +221,10 @@ describe('Dashboard and Admin Settings resolvers', () => {
     });
 
     mockExecuteRaw
-      .mockResolvedValueOnce({ rows: [{ n: 2 }] })
+      .mockResolvedValueOnce({ rows: [{ n: 3 }] })
       .mockResolvedValueOnce({
         rows: [
-          { status: 'active', n: 1 },
+          { status: 'active', n: 2 },
           { status: 'possibly_stale', n: 1 },
         ],
       })
@@ -227,17 +244,24 @@ describe('Dashboard and Admin Settings resolvers', () => {
     mockPrepare.mockImplementation((query = '') => {
       const bound = {
         execute: vi.fn(async () => {
-          if (query.includes('FROM decisions')) return { rows: [visibleDec, secretDec] };
+          if (query.includes('FROM decisions')) return { rows: [visibleDec, restrictedSameSpaceDec, secretDec] };
           return { rows: [] };
         }),
       };
       return { bindParams: vi.fn(() => bound), execute: bound.execute };
     });
 
-    mockRequestConfluence.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => ({ results: [{ id: 'sp-1', key: 'ENG', name: 'Engineering' }] }),
+    mockRequestConfluence.mockImplementation(async (url: string) => {
+      if (url.includes('/wiki/api/v2/spaces')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ results: [{ id: 'sp-1', key: 'ENG', name: 'Engineering' }] }),
+        };
+      }
+      if (url.includes('/wiki/api/v2/pages/p-1')) return { ok: true, status: 200 };
+      if (url.includes('/wiki/api/v2/pages/p-eng-priv')) return { ok: false, status: 404 };
+      return { ok: false, status: 404 };
     });
     mockRequestJira.mockResolvedValueOnce({
       ok: true,
@@ -246,12 +270,31 @@ describe('Dashboard and Admin Settings resolvers', () => {
     });
 
     const dash = await getDashboardDataForUser();
-    expect(dash.metrics.activeDecisions).toBe(1);
+    expect(dash.metrics.activeDecisions).toBe(2);
     expect(dash.metrics.staleDecisions).toBe(1);
     expect(dash.metrics.openConflicts).toBe(1);
     expect(dash.metrics.dismissalRate).toBe(0.5);
     expect(dash.decisions.map((d) => d.id)).toEqual(['d-eng']);
     expect(dash.decisions[0]).toMatchObject({ ownerName: 'Priya Nair', openFindings: 1, dismissedFindings: 1 });
+  });
+
+  it('fails closed on dashboard when Confluence space lookup errors', async () => {
+    const confDec = makeDecision({ id: 'd-conf', page_id: 'p-1', space_key: 'ENG' });
+    mockExecuteRaw
+      .mockResolvedValueOnce({ rows: [{ n: 1 }] })
+      .mockResolvedValueOnce({ rows: [{ status: 'active', n: 1 }] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [] });
+    mockPrepare.mockImplementation((query = '') => {
+      const bound = {
+        execute: vi.fn(async () => (query.includes('FROM decisions') ? { rows: [confDec] } : { rows: [] })),
+      };
+      return { bindParams: vi.fn(() => bound), execute: bound.execute };
+    });
+    mockRequestConfluence.mockRejectedValueOnce(new Error('500 Confluence error'));
+
+    const dash = await getDashboardDataForUser();
+    expect(dash.decisions).toEqual([]);
   });
 
   it('hides Confluence-space decisions when caller can view zero Confluence spaces', async () => {

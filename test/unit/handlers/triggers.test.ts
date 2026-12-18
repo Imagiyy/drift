@@ -71,11 +71,20 @@ describe('Jira trigger filters', () => {
         fields: { assignee: { accountId: 'u-1', accountType: 'atlassian', displayName: 'Priya' } },
       },
     });
+    const humanWithDriftName = makeEvent('issue', {
+      eventType: 'avi:jira:assigned:issue',
+      issue: {
+        key: 'PAY-11',
+        fields: { assignee: { accountId: 'u-2', accountType: 'atlassian', displayName: 'Drift Reviewer' } },
+      },
+    });
     expect(isDriftAssignmentEvent(driftAssign)).toBe(true);
     expect(isDriftAssignmentEvent(otherBotAssign)).toBe(false);
     expect(isDriftAssignmentEvent(humanAssign)).toBe(false);
+    expect(isDriftAssignmentEvent(humanWithDriftName)).toBe(false);
 
     await onIssueAssigned(humanAssign);
+    await onIssueAssigned(humanWithDriftName);
     await onIssueAssigned(otherBotAssign);
     expect(queuePushes).toHaveLength(0);
     await onIssueAssigned(driftAssign);

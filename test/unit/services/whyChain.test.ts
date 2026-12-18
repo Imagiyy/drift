@@ -18,6 +18,7 @@ describe('whyChain service', () => {
     const dec = makeDecision({
       id: 'dec-4',
       page_id: 'p-4',
+      space_key: 'ENG',
       page_title: 'ADR-004: Billing and Ledger',
       page_url: 'https://site/wiki/p-4',
       statement: 'Billing must never call Ledger directly',
@@ -34,6 +35,14 @@ describe('whyChain service', () => {
         prTitle: 'PAY-1: Call Ledger REST API',
         prUrl: 'https://bb/ws/lumen-payments/pull-requests/7',
       }),
+    });
+
+    mockRequestConfluence.mockImplementation(async (url: string) => {
+      if (url.includes('/wiki/api/v2/spaces')) {
+        return { ok: true, status: 200, json: async () => ({ results: [{ key: 'ENG' }] }) };
+      }
+      if (url.includes('/wiki/api/v2/pages/p-4')) return { ok: true, status: 200 };
+      return { ok: false, status: 404 };
     });
 
     mockRequestJira
@@ -102,6 +111,14 @@ describe('whyChain service', () => {
   });
 
   it('refuses to leak decisions for a Jira issue hidden from the caller', async () => {
+    mockRequestConfluence.mockImplementation(async (url: string) => {
+      if (url.includes('/wiki/api/v2/spaces')) {
+        return { ok: true, status: 200, json: async () => ({ results: [{ key: 'ENG' }] }) };
+      }
+      if (url.includes('/wiki/api/v2/pages/p-4')) return { ok: true, status: 200 };
+      return { ok: false, status: 404 };
+    });
+
     mockRequestJira.mockResolvedValueOnce({ ok: false, status: 404 });
     mockPrepare.mockImplementation((query = '') => {
       const bound = {
@@ -165,12 +182,19 @@ describe('whyChain service', () => {
     expect(topicChain.decisions[0]?.id).toBe('dec-kafka');
   });
 
-  it('filters restricted Confluence space decisions when building why-chain asUser', async () => {
+  it('filters restricted spaces/pages and fails closed on Confluence errors when building why-chain asUser', async () => {
     const publicDec = makeDecision({
       id: 'dec-eng',
       page_id: 'p-eng',
       space_key: 'ENG',
       statement: 'Billing publishes Kafka payment events',
+      tags: 'billing,kafka',
+    });
+    const restrictedSameSpaceDec = makeDecision({
+      id: 'dec-priv',
+      page_id: 'p-priv',
+      space_key: 'ENG',
+      statement: 'Private executive Kafka rule',
       tags: 'billing,kafka',
     });
     const secretDec = makeDecision({
@@ -181,15 +205,17 @@ describe('whyChain service', () => {
       tags: 'billing,kafka',
     });
 
-    mockRequestConfluence.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => ({ results: [{ key: 'ENG' }] }),
+    mockRequestConfluence.mockImplementation(async (url: string) => {
+      if (url.includes('/wiki/api/v2/spaces')) {
+        return { ok: true, status: 200, json: async () => ({ results: [{ key: 'ENG' }] }) };
+      }
+      if (url.includes('/wiki/api/v2/pages/p-eng')) return { ok: true, status: 200 };
+      return { ok: false, status: 404 };
     });
     mockPrepare.mockImplementation((query = '') => {
       const bound = {
         execute: vi.fn(async () =>
-          query.includes('FROM decisions') ? { rows: [publicDec, secretDec] } : { rows: [] },
+          query.includes('FROM decisions') ? { rows: [publicDec, restrictedSameSpaceDec, secretDec] } : { rows: [] },
         ),
       };
       return { bindParams: vi.fn(() => bound), execute: bound.execute };
@@ -197,5 +223,9 @@ describe('whyChain service', () => {
 
     const chain = await buildWhyChain('billing kafka', { asUser: true });
     expect(chain.decisions.map((d) => d.id)).toEqual(['dec-eng']);
+
+    mockRequestConfluence.mockRejectedValueOnce(new Error('Confluence error'));
+    const failedClosed = await buildWhyChain('billing kafka', { asUser: true });
+    expect(failedClosed.decisions).toEqual([]);
   });
 });

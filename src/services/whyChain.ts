@@ -1,4 +1,3 @@
-import { listVisibleSpaceKeysAsUser } from '../atlassian/confluence';
 import { getIssue, getIssueRemoteLinks } from '../atlassian/jira';
 import * as repo from '../db/repo';
 import { extractJiraKeys } from '../lib/keys';
@@ -8,6 +7,7 @@ import type { FindingContext } from '../types/finding';
 import type { EntityRef, Link, WhyChain } from '../types/graph';
 import { decisionSearchText } from './checker';
 import { resolvePageOwnership } from './ownership';
+import { filterVisibleDecisionsForUser } from './visibility';
 
 function parseContext(raw: string | null | undefined): FindingContext | undefined {
   if (!raw) return undefined;
@@ -47,16 +47,8 @@ export async function buildWhyChain(rawTarget: string, opts: { asUser?: boolean 
   const links: Link[] = [];
   const seenLinks = new Set<string>();
 
-  const [allRaw, visibleSpaces] = await Promise.all([
-    repo.listDecisions(2000, true),
-    useUser ? listVisibleSpaceKeysAsUser() : Promise.resolve(undefined),
-  ]);
-  const allDecisions = visibleSpaces
-    ? allRaw.filter(
-        (d) =>
-          !d.space_key || d.page_id.startsWith('repo:') || d.source_kind === 'repo' || visibleSpaces.has(d.space_key),
-      )
-    : allRaw;
+  const allRaw = await repo.listDecisions(2000, true);
+  const allDecisions = useUser ? await filterVisibleDecisionsForUser(allRaw) : allRaw;
   const byDecisionId = new Map(allDecisions.map((d) => [d.id, d]));
 
   const jiraKeys = extractJiraKeys([target]);

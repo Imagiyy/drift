@@ -124,7 +124,8 @@ drift/
 │   │   ├── staleness.ts                   ✅      possibly-stale detection + owner task               [P5·D]
 │   │   ├── ownership.ts                   ✅      decision/page → owner + team (TWG, REST fallback)    [P5·D]
 │   │   ├── whyChain.ts                    ✅      issue/PR/path → pages → decisions                    [P5·D]
-│   │   ├── settings.ts                    ✅      getSettings() with defaults + caching                [P2·A]
+│   │   ├── settings.ts                    ✅      getSettings() direct SQL read (no cross-site cache)   [P2·A]
+│   │   ├── visibility.ts                  ✅      fail-closed Confluence space + page visibility checks [P7·F]
 │   │   └── bridge.ts                      ✅      cross-install decision access (Option D + webtrigger) [P4·C]
 │   │
 │   ├── handlers/                          ✅      split from events.ts / actions.ts                    [P2.0·I]
@@ -290,7 +291,7 @@ drift/
 | `confluence:globalPage` (or `jira:adminPage`) | `drift-dashboard` | `frontend/dashboard` + `resolvers/dashboard` | P6 |
 | `jira:adminPage` / `confluence:globalSettings` | `drift-settings` | `frontend/settings` + `resolvers/settings` | P6 |
 | `bitbucket:mergeCheck` (or Code Insights report) | `drift-merge-check` | `services/pullRequests.ts` | P4 |
-| `webtrigger` | `decision-bridge` | `handlers/webtriggers/decisionBridge.ts` | P4 (if option C) |
+| `webtrigger` | `decision-bridge` | `bitbucket/manifest.template.yml` -> `decisionBridge.ts` | P4 (`bitbucket/` only) |
 | `scheduledTrigger` | `daily-maintenance` | `handlers/scheduled/maintenance.ts` | P5 |
 
 Scopes are added only by the PR that introduces the module needing them, with a one-line reason in the PR description.
@@ -307,6 +308,8 @@ Scopes are added only by the PR that introduces the module needing them, with a 
 | v008 | `issue_checks` table (issue text hash skip for idempotency) | ✅ P2·A |
 | v009 | findings: `context` JSON, index on `(target_type, status)` | ✅ P4·C |
 | v010 | pages: `team_id`, `owner_team_name` | ✅ P5·D |
+| v011 | settings: `stale_task_project_key` (admin-configurable Jira project for stale tasks) | ✅ P7·F |
+| v012 | `issue_checks`: `considered_count`, `total_decisions` coverage telemetry | ✅ P7·F |
 
 Pick the next free number when you add a migration, and never edit one that is already merged.
 

@@ -11,6 +11,7 @@ import { BriefResult } from '../llm/schemas';
 import type { DecisionWithSource } from '../types/decision';
 import { checkChange, decisionView, selectCandidates } from './checker';
 import { getSettings } from './settings';
+import { filterVisibleDecisionsForUser } from './visibility';
 
 export interface ContextBriefOutcome {
   status: 'generated' | 'skipped';
@@ -67,11 +68,12 @@ export async function generateIssueBrief(
 
   const text = issueText(issue);
   const textHash = hash(text);
-  const [decisions, dismissals, settings] = await Promise.all([
+  const [rawDecisions, dismissals, settings] = await Promise.all([
     repo.listDecisions(),
     repo.dismissalCounts(),
     getSettings(),
   ]);
+  const decisions = opts.asUser ? await filterVisibleDecisionsForUser(rawDecisions) : rawDecisions;
   const candidates = selectCandidates(text, decisions, dismissals);
   if (candidates.length === 0) {
     return {
@@ -109,7 +111,7 @@ export async function generateIssueBrief(
   let posted = false;
   try {
     const [checkOutcome, rawBrief] = await Promise.all([
-      checkChange('jira-issue', text),
+      checkChange('jira-issue', text, { filterForUser: opts.asUser ?? false }),
       completeJson(
         settings.extractModel,
         BRIEF_SYSTEM,

@@ -234,6 +234,14 @@ export async function setFindingStatus(
   return (r.rows?.affectedRows ?? 0) > 0;
 }
 
+export interface IssueCheckInfo {
+  issue_key: string;
+  content_hash: string;
+  considered_count: number;
+  total_decisions: number;
+  checked_at: string;
+}
+
 export async function getIssueCheckHash(issueKey: string): Promise<string | undefined> {
   await ensureSchema();
   const r = await sql
@@ -243,14 +251,32 @@ export async function getIssueCheckHash(issueKey: string): Promise<string | unde
   return r.rows[0]?.content_hash;
 }
 
-export async function upsertIssueCheckHash(issueKey: string, contentHash: string): Promise<void> {
+export async function getIssueCheckInfo(issueKey: string): Promise<IssueCheckInfo | undefined> {
+  await ensureSchema();
+  const r = await sql
+    .prepare<IssueCheckInfo>('SELECT * FROM issue_checks WHERE issue_key = ?')
+    .bindParams(issueKey)
+    .execute();
+  return r.rows[0];
+}
+
+export async function upsertIssueCheckHash(
+  issueKey: string,
+  contentHash: string,
+  consideredCount = 0,
+  totalDecisions = 0,
+): Promise<void> {
   await ensureSchema();
   await sql
     .prepare(
-      `INSERT INTO issue_checks (issue_key, content_hash, checked_at)
-       VALUES (?, ?, ?)
-       ON DUPLICATE KEY UPDATE content_hash = VALUES(content_hash), checked_at = VALUES(checked_at)`,
+      `INSERT INTO issue_checks (issue_key, content_hash, considered_count, total_decisions, checked_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         content_hash = VALUES(content_hash),
+         considered_count = VALUES(considered_count),
+         total_decisions = VALUES(total_decisions),
+         checked_at = VALUES(checked_at)`,
     )
-    .bindParams(issueKey, contentHash, mysqlNow())
+    .bindParams(issueKey, contentHash, consideredCount, totalDecisions, mysqlNow())
     .execute();
 }

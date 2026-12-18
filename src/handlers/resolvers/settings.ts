@@ -1,6 +1,6 @@
 import Resolver from '@forge/resolver';
 import { type ConfluenceSpaceSummary, listSpacePageIds, listSpaces } from '../../atlassian/confluence';
-import { isJiraAdminAsUser } from '../../atlassian/jira';
+import { isJiraAdminAsUser, type JiraProjectSummary, listJiraProjects } from '../../atlassian/jira';
 import * as repo from '../../db/repo';
 import { errMessage, log } from '../../lib/log';
 import { getSettings, updateSettings } from '../../services/settings';
@@ -23,6 +23,7 @@ export const ALLOWED_MODELS = [
 export interface AdminSettingsResponse {
   settings: Settings;
   spaces: ConfluenceSpaceSummary[];
+  projects: JiraProjectSummary[];
   stats: { pages: number; decisions: number; openFindings: number };
   allowedModels: readonly string[];
 }
@@ -41,8 +42,13 @@ async function assertJiraAdmin(): Promise<void> {
 
 export async function getAdminSettingsForUser(): Promise<AdminSettingsResponse> {
   await assertJiraAdmin();
-  const [settings, spaces, stats] = await Promise.all([getSettings(true), listSpaces(true, 100), repo.stats()]);
-  return { settings, spaces, stats, allowedModels: ALLOWED_MODELS };
+  const [settings, spaces, projects, stats] = await Promise.all([
+    getSettings(true),
+    listSpaces(true, 100),
+    listJiraProjects(true, 50),
+    repo.stats(),
+  ]);
+  return { settings, spaces, projects, stats, allowedModels: ALLOWED_MODELS };
 }
 
 export async function saveAdminSettingsForUser(
@@ -101,6 +107,14 @@ export async function saveAdminSettingsForUser(
       throw new Error(`Unsupported check model "${m}".`);
     }
     patch.checkModel = m;
+  }
+
+  if (typeof payload?.staleTaskProjectKey === 'string') {
+    const k = payload.staleTaskProjectKey.trim().toUpperCase();
+    if (k && !/^[A-Z][A-Z0-9_]{0,15}$/.test(k)) {
+      throw new Error(`Invalid Jira project key "${k}".`);
+    }
+    patch.staleTaskProjectKey = k;
   }
 
   const saved = await updateSettings(patch, actor);

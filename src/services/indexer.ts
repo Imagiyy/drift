@@ -54,11 +54,12 @@ export async function indexDocument(input: {
   chunkInput: string;
   sourceKind?: DecisionSourceKind;
   detectSupersession?: boolean;
+  clearStale?: boolean;
 }): Promise<IndexOutcome> {
   const settings = await getSettings();
   const contentHash = hash(`${input.title}\n${input.plainText}`);
   const existing = await repo.getPage(input.pageId);
-  if (existing?.content_hash === contentHash) return { status: 'unchanged' };
+  if (existing?.content_hash === contentHash && !input.clearStale) return { status: 'unchanged' };
 
   const meta = {
     page_id: input.pageId,
@@ -72,7 +73,7 @@ export async function indexDocument(input: {
   };
 
   if (input.plainText.length < 80) {
-    await repo.replacePageDecisions(meta, []);
+    await repo.replacePageDecisions(meta, [], { clearAllStale: input.clearStale });
     return { status: 'empty' };
   }
 
@@ -87,7 +88,7 @@ export async function indexDocument(input: {
     rawDecisions.push(...out.decisions);
   }
   const { kept, rejected } = vetDecisions(rawDecisions, input.plainText, settings.minDecisionConfidence);
-  const newIds = await repo.replacePageDecisions(meta, kept);
+  const newIds = await repo.replacePageDecisions(meta, kept, { clearAllStale: input.clearStale });
   if (input.detectSupersession !== false) {
     try {
       await detectAndMarkSupersessions(
@@ -117,7 +118,7 @@ export async function indexDocument(input: {
   return { status: 'indexed', decisions: kept.length, rejected };
 }
 
-export async function indexPage(pageId: string): Promise<IndexOutcome> {
+export async function indexPage(pageId: string, opts: { clearStale?: boolean } = {}): Promise<IndexOutcome> {
   const page = await fetchPage(pageId);
   if (!page) {
     await repo.deletePage(pageId);
@@ -142,5 +143,6 @@ export async function indexPage(pageId: string): Promise<IndexOutcome> {
     chunkInput: page.storage,
     sourceKind: 'confluence',
     detectSupersession: true,
+    clearStale: opts.clearStale,
   });
 }

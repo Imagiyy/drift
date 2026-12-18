@@ -26,9 +26,11 @@ export {
   listFindingsForDecisions,
   setFindingStatus,
   getIssueCheckHash,
+  getIssueCheckInfo,
   upsertIssueCheckHash,
   type DashboardMetrics,
   type FindingRow,
+  type IssueCheckInfo,
 } from './findings';
 export { getSettingsRow, upsertSettingsRow, type SettingsRow } from './settings';
 export {
