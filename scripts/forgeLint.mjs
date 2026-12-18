@@ -9,7 +9,7 @@
  */
 import { spawnSync } from 'node:child_process';
 
-const res = spawnSync('forge', ['lint'], { encoding: 'utf8' });
+const res = spawnSync('forge', ['lint', '--non-interactive'], { encoding: 'utf8' });
 const output = `${res.stdout ?? ''}${res.stderr ?? ''}`;
 if (output) process.stdout.write(output);
 

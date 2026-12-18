@@ -36,7 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Added `scripts/forgeLint.mjs` and `npm run lint:manifest`; pre-commit and CI now fail on real lint errors/warnings and allow only a pending major-version approval.
-- CI runs `format:check`, pins Node to `.nvmrc`, and lints the manifest.
+- CI runs `format:check`, pins Node to `.nvmrc`, and lints the manifest (non-interactively when `FORGE_EMAIL` and `FORGE_API_TOKEN` secrets are configured).
 - Added `scripts/bridge/sync.mjs` as a signed snapshot sender for the Bitbucket bridge.
 - Added `vite` as a direct dev dependency; aligned `@types/react` with React 18 and `@types/node` with Node 22.
 - Pinned transitive `prosemirror-view` to `1.44.4` via `overrides`; `npm audit --omit=dev` now reports 0 vulnerabilities.
