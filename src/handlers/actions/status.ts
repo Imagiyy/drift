@@ -3,10 +3,9 @@ import { isJiraAdminAsUser } from '../../atlassian/jira';
 import * as repo from '../../db/repo';
 import { getSettings } from '../../services/settings';
 import { isRepoDecision } from '../../services/visibility';
-import type { ActionPayload } from '../../types/events';
 import { safely } from './shared';
 
-export const driftStatus = (payload?: ActionPayload) =>
+export const driftStatus = () =>
   safely('status', async () => {
     const [metrics, rawDecisions, rawPages, spaceResult, settings, isAdmin] = await Promise.all([
       repo.dashboardMetrics(),
@@ -70,8 +69,6 @@ export const driftStatus = (payload?: ActionPayload) =>
       decisions: activeDecisions + staleDecisions,
       openFindings,
     };
-
-    if (payload?.detail === false) return summary;
 
     return {
       ...summary,

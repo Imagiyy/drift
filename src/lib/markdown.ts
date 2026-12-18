@@ -14,11 +14,20 @@ export interface PrFindingCommentItem {
   findingId: string;
 }
 
+export function sanitizeMarkdownText(text: string): string {
+  return text.replaceAll('<!--', '&lt;!--');
+}
+
 function escapeBlockquote(text: string): string {
-  return text
+  return sanitizeMarkdownText(text)
     .split('\n')
     .map((line) => `> ${line}`)
     .join('\n');
+}
+
+function formatSourceLink(title: string, url: string): string {
+  const safeTitle = sanitizeMarkdownText(title).replace(/[[\]]/g, '\\$&');
+  return /^https?:\/\//i.test(url) ? `[${safeTitle}](${url})` : safeTitle;
 }
 
 export function buildPrFindingsMarkdown(findings: PrFindingCommentItem[], referencedJiraKeys: string[] = []): string {
@@ -37,13 +46,13 @@ export function buildPrFindingsMarkdown(findings: PrFindingCommentItem[], refere
   for (const f of findings) {
     const label = f.verdict === 'conflict' ? '**CONFLICT**' : '**RISK**';
     const pct = Math.round(f.confidence * 100);
-    const source = f.pageUrl ? `[${f.pageTitle}](${f.pageUrl})` : f.pageTitle;
-    lines.push(`${label} (${pct}% confidence) — ${f.decisionStatement}`);
+    const source = formatSourceLink(f.pageTitle, f.pageUrl);
+    lines.push(`${label} (${pct}% confidence) — ${sanitizeMarkdownText(f.decisionStatement)}`);
     lines.push('');
-    lines.push(f.explanation);
+    lines.push(sanitizeMarkdownText(f.explanation));
     if (f.suggestion) {
       lines.push('');
-      lines.push(`*Suggestion:* ${f.suggestion}`);
+      lines.push(`*Suggestion:* ${sanitizeMarkdownText(f.suggestion)}`);
     }
     if (f.sourceQuote) {
       lines.push('');

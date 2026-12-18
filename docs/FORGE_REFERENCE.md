@@ -69,6 +69,9 @@ const r = await sql.prepare<Row>('SELECT * FROM t WHERE id = ?').bindParams(id).
 const u = await sql.prepare<UpdateQueryResponse>('UPDATE …').bindParams(…).execute();         // u.rows.affectedRows
 await sql.executeRaw<Row>('SELECT COUNT(*) AS n FROM t');
 await migrationRunner.enqueue('v001_x', DDL).enqueue('v002_y', DDL).run();                    // returns applied names
+// The SDK tracks applied migrations in a table named `__migrations` (verified in
+// node_modules/@forge/sql/out/migration.js); Drift's ensureSchema probes it with a SELECT
+// to skip DDL on already-migrated cold containers.
 ```
 - Limits per installation: 1 GiB in production (256 MiB staging, 128 MiB dev); 200 tables; 150 DML requests/sec; 25 DDL/min; row ≤ 6 MiB; request ≤ 1 MiB; response ≤ 4 MiB; memory 16 MiB per query; timeouts SELECT 5 s, DML 10 s, DDL 20 s.
 - **No foreign keys. One statement per query.** Dates come back as strings. Blocked statements raise `SQL_POLICY_VIOLATION`. Avoid bound `?` parameters in `LIMIT ?` clauses (Forge SQL's prepared-statement engine can throw `Unknown SQL execution error`); validate and clamp an integer literal `LIMIT ${safeLimit}` instead.
@@ -143,4 +146,4 @@ await api.asApp().requestBitbucket(route`/2.0/repositories/${ws}/${repo}/pullreq
 - Spike S5 decides between the Teamwork Graph API (Forge-available queries, scopes) and REST fallbacks (Confluence page `ownerId`, Jira issue links, the Teams API). Don't assume a package name or API without checking the docs.
 
 ## Useful CLI
-`forge lint` · `forge deploy -e development|staging|production` · `forge install --product jira|confluence|bitbucket --site <site>` · `forge install list` · `forge tunnel` · `forge logs -e development -n 100` · `forge variables set [--encrypt] KEY value` · `forge eligibility` (Runs on Atlassian check) · `forge settings set usage-analytics false`
+`forge lint` · `npm run lint:manifest` (tolerates only a pending major-version approval) · `forge deploy -e development|staging|production` · `forge deploy --approve MAJOR_VERSION_RULE` · `forge install --product jira|confluence|bitbucket --site <site>` · `forge install list` · `forge tunnel` · `forge logs -e development -n 100` · `forge variables set [--encrypt] KEY value` · `forge eligibility` (Runs on Atlassian check) · `forge settings set usage-analytics false`

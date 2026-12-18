@@ -120,7 +120,7 @@ export async function reportedDecisionIds(targetType: string, targetId: string):
   await ensureSchema();
   const r = await sql
     .prepare<{ decision_id: string }>(
-      "SELECT decision_id FROM findings WHERE target_type = ? AND target_id = ? AND NOT (status = 'resolved' AND resolved_by = 'auto-recheck')",
+      "SELECT decision_id FROM findings WHERE target_type = ? AND target_id = ? AND NOT (status = 'resolved' AND resolved_by IN ('auto-recheck', 'decision-removed'))",
     )
     .bindParams(targetType, targetId)
     .execute();
@@ -204,7 +204,7 @@ export async function claimFinding(
     .prepare<UpdateQueryResponse>(
       `UPDATE findings
        SET decision_statement = ?, verdict = ?, explanation = ?, suggestion = ?, confidence = ?, context = ?, status = 'open', resolved_by = '', created_at = ?
-       WHERE id = ? AND status = 'resolved' AND resolved_by = 'auto-recheck'`,
+       WHERE id = ? AND status = 'resolved' AND resolved_by IN ('auto-recheck', 'decision-removed')`,
     )
     .bindParams(f.decision_statement, f.verdict, f.explanation, f.suggestion, f.confidence, f.context ?? null, ts, id)
     .execute();

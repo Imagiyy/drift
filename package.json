@@ -10,9 +10,12 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "check": "npm run typecheck && npm run lint && npm test",
+    "lint:manifest": "node scripts/forgeLint.mjs",
     "eval": "node --experimental-strip-types eval/run.ts",
     "seed": "node scripts/seed/index.mjs",
+    "bridge:sync": "node scripts/bridge/sync.mjs",
     "deploy": "npm run check && forge deploy",
+    "deploy:approve": "npm run check && forge deploy --approve MAJOR_VERSION_RULE",
     "logs": "forge logs",
     "prepare": "git config core.hooksPath .husky || true"
   },
@@ -30,14 +33,18 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@types/node": "^26.6.12",
-    "@types/react": "^19.3.4",
+    "@types/node": "^22.20.8",
+    "@types/react": "^18.3.33",
     "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.17.0",
     "prettier": "^3.10.3",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.76.0",
+    "vite": "^8.4.4",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "prosemirror-view": "^1.44.4"
   },
   "private": true,
   "type": "module",

@@ -244,7 +244,7 @@ describe('staleness detection and owner task creation', () => {
     expect(deletedAudits).toHaveLength(1);
   });
 
-  it('excludes auto-recheck resolved findings from staleness evaluation and varies claimId by stale_since', async () => {
+  it('excludes auto-recheck and decision-removed resolved findings from staleness evaluation and varies claimId by stale_since', async () => {
     const { ensureStaleDecisionTask } = await import('../../../src/services/staleness');
     const autoResolved = makeFinding({
       target_type: 'jira',
@@ -253,9 +253,18 @@ describe('staleness detection and owner task creation', () => {
       status: 'resolved',
       resolved_by: 'auto-recheck',
     });
+    const removedResolved = makeFinding({
+      target_type: 'jira',
+      target_id: 'PAY-1',
+      decision_id: 'd-2',
+      status: 'resolved',
+      resolved_by: 'decision-removed',
+    });
     mockPrepare.mockImplementation((query = '') => {
       const bound = {
-        execute: vi.fn(async () => (query.includes('FROM findings') ? { rows: [autoResolved] } : { rows: [] })),
+        execute: vi.fn(async () =>
+          query.includes('FROM findings') ? { rows: [autoResolved, removedResolved] } : { rows: [] },
+        ),
       };
       return { bindParams: vi.fn(() => bound), execute: bound.execute };
     });

@@ -321,12 +321,12 @@ describe('Rovo and MCP action handlers', () => {
       json: async () => ({ permissions: { ADMINISTER: { havePermission: true } } }),
     });
     mockStatusDb();
-    expect(await driftStatus({ detail: true })).toMatchObject({
+    expect(await driftStatus()).toMatchObject({
+      pages: 1,
+      decisions: 1,
+      openFindings: 1,
       health: { watchedSpaces: ['ENG', 'SEC'] },
     });
-
-    mockStatusDb();
-    expect(await driftStatus({ detail: false })).toEqual({ pages: 1, decisions: 1, openFindings: 1 });
 
     mockExecuteRaw.mockRejectedValueOnce(new Error('DB offline'));
     expect(await driftStatus()).toEqual({ error: 'DB offline' });
@@ -605,7 +605,7 @@ describe('Rovo and MCP action handlers', () => {
 
   it('explainWhy validates target and traces decision why-chain safely', async () => {
     expect(await explainWhy({ target: '' })).toEqual({
-      error: 'Provide a Jira issue key, pull request ref, file path, decision id, or topic.',
+      error: 'Provide a Jira issue key, file path, decision id, or topic.',
     });
 
     const d = makeDecision({

@@ -19,6 +19,29 @@ export function decisionSearchText(d: DecisionWithSource): string {
 }
 
 /**
+ * Rank decisions against `change` by BM25 score with dismissal down-weighting,
+ * without short-circuiting when all decisions would fit in `k`.
+ */
+export function rankCandidates(
+  change: string,
+  decisions: DecisionWithSource[],
+  dismissals: Map<string, number>,
+  k: number = decisions.length,
+): DecisionWithSource[] {
+  if (decisions.length === 0 || k <= 0) return [];
+  const ranked = rank(
+    change,
+    decisions.map((d) => ({ ...d, text: decisionSearchText(d) })),
+    Math.min(decisions.length, Math.max(k * 2, CONFIG.candidateDecisions * 2)),
+  );
+  return ranked
+    .map((d) => ({ d, score: d.score / (1 + (dismissals.get(d.id) ?? 0)) }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, k)
+    .map(({ d }) => d);
+}
+
+/**
  * Pick the decisions worth showing the model. Small logs go in whole (recall
  * matters more than cost there); larger ones are BM25-ranked against the change.
  * Decisions humans have repeatedly dismissed get demoted.
@@ -30,16 +53,7 @@ export function selectCandidates(
   k: number = CONFIG.candidateDecisions,
 ): DecisionWithSource[] {
   if (decisions.length <= k) return decisions;
-  const ranked = rank(
-    change,
-    decisions.map((d) => ({ ...d, text: decisionSearchText(d) })),
-    k * 2,
-  );
-  return ranked
-    .map((d) => ({ d, score: d.score / (1 + (dismissals.get(d.id) ?? 0)) }))
-    .sort((a, b) => b.score - a.score)
-    .slice(0, k)
-    .map(({ d }) => d);
+  return rankCandidates(change, decisions, dismissals, k);
 }
 
 /** Validate model output: real decision ids, confident, one finding per decision. */
@@ -91,12 +105,9 @@ export async function checkChange(
     totalDecisions = spaceVisible.length;
     candidates = opts.filterForUser
       ? await pickVisibleDecisionsForUser(
-          selectCandidates(
-            change,
-            spaceVisible,
-            dismissals,
-            spaceVisible.length > CONFIG.candidateDecisions ? spaceVisible.length : CONFIG.candidateDecisions,
-          ),
+          spaceVisible.length > CONFIG.candidateDecisions
+            ? rankCandidates(change, spaceVisible, dismissals)
+            : spaceVisible,
           CONFIG.candidateDecisions,
         )
       : selectCandidates(change, spaceVisible, dismissals);

@@ -43,4 +43,20 @@ export async function deletePage(pageId: string): Promise<void> {
   }
   await sql.prepare('DELETE FROM decisions WHERE page_id = ?').bindParams(pageId).execute();
   await sql.prepare('DELETE FROM pages WHERE page_id = ?').bindParams(pageId).execute();
+  // Remove cached relationship rows using the decision ids collected above (a subquery
+  // after DELETE FROM decisions would return no rows).
+  if (ids.length > 0) {
+    const placeholders = ids.map(() => '?').join(', ');
+    await sql
+      .prepare(
+        `DELETE FROM links WHERE (from_kind = 'page' AND from_id = ?) OR (to_kind = 'page' AND to_id = ?) OR (from_kind = 'decision' AND from_id IN (${placeholders})) OR (to_kind = 'decision' AND to_id IN (${placeholders}))`,
+      )
+      .bindParams(pageId, pageId, ...ids, ...ids)
+      .execute();
+  } else {
+    await sql
+      .prepare("DELETE FROM links WHERE (from_kind = 'page' AND from_id = ?) OR (to_kind = 'page' AND to_id = ?)")
+      .bindParams(pageId, pageId)
+      .execute();
+  }
 }

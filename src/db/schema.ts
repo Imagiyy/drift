@@ -83,6 +83,26 @@ const MIGRATIONS: Array<[string, string]> = [
     )`,
   ],
   [
+    'v006_links',
+    `CREATE TABLE IF NOT EXISTS links (
+      id VARCHAR(64) PRIMARY KEY,
+      from_kind VARCHAR(32) NOT NULL,
+      from_id VARCHAR(255) NOT NULL,
+      from_title VARCHAR(512) NOT NULL DEFAULT '',
+      from_url VARCHAR(1024) NOT NULL DEFAULT '',
+      to_kind VARCHAR(32) NOT NULL,
+      to_id VARCHAR(255) NOT NULL,
+      to_title VARCHAR(512) NOT NULL DEFAULT '',
+      to_url VARCHAR(1024) NOT NULL DEFAULT '',
+      relation VARCHAR(64) NOT NULL,
+      source VARCHAR(32) NOT NULL DEFAULT 'derived',
+      updated_at DATETIME NOT NULL,
+      expires_at DATETIME NULL,
+      INDEX idx_links_from (from_kind, from_id),
+      INDEX idx_links_to (to_kind, to_id)
+    )`,
+  ],
+  [
     'v007_decisions_lifecycle',
     `ALTER TABLE decisions
       ADD COLUMN status VARCHAR(32) NOT NULL DEFAULT 'active',
@@ -105,26 +125,6 @@ const MIGRATIONS: Array<[string, string]> = [
       ADD COLUMN context TEXT NULL`,
   ],
   ['v009b_findings_target_status_idx', `CREATE INDEX idx_findings_target_status ON findings (target_type, status)`],
-  [
-    'v006_links',
-    `CREATE TABLE IF NOT EXISTS links (
-      id VARCHAR(64) PRIMARY KEY,
-      from_kind VARCHAR(32) NOT NULL,
-      from_id VARCHAR(255) NOT NULL,
-      from_title VARCHAR(512) NOT NULL DEFAULT '',
-      from_url VARCHAR(1024) NOT NULL DEFAULT '',
-      to_kind VARCHAR(32) NOT NULL,
-      to_id VARCHAR(255) NOT NULL,
-      to_title VARCHAR(512) NOT NULL DEFAULT '',
-      to_url VARCHAR(1024) NOT NULL DEFAULT '',
-      relation VARCHAR(64) NOT NULL,
-      source VARCHAR(32) NOT NULL DEFAULT 'derived',
-      updated_at DATETIME NOT NULL,
-      expires_at DATETIME NULL,
-      INDEX idx_links_from (from_kind, from_id),
-      INDEX idx_links_to (to_kind, to_id)
-    )`,
-  ],
   [
     'v010_pages_team',
     `ALTER TABLE pages
@@ -175,6 +175,8 @@ async function ensureMigrated(): Promise<void> {
   try {
     // Probe via standard SELECT (/api/v1/execute, 150 req/s) so already-migrated cold
     // containers avoid consuming Forge SQL's 25 DDL/min quota on migrationRunner.run().
+    // `__migrations` is the table created by @forge/sql's migrationRunner
+    // (verified in node_modules/@forge/sql/out/migration.js).
     const r = await sql.prepare<{ name: string }>('SELECT name FROM __migrations').execute();
     const applied = new Set(r.rows.map((row) => row.name));
     if (MIGRATIONS.every(([name]) => applied.has(name))) return;

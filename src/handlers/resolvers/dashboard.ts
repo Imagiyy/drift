@@ -72,12 +72,18 @@ export async function getDashboardDataForUser(): Promise<DashboardData> {
   const visiblePages = spaceVisiblePages.filter((p) => isRepoDecision(p) || accessiblePageIds.has(p.page_id));
   const filteredDecisions = spaceVisibleDecisions.filter((d) => isRepoDecision(d) || accessiblePageIds.has(d.page_id));
 
+  // Resolvers have a short timeout: cap display-name lookups and tolerate individual failures.
+  // Owners past the cap fall back to their account id in the UI.
+  const MAX_OWNER_LOOKUPS = 100;
   const ownerNames = new Map<string, string | undefined>();
-  const uniqueOwners = Array.from(new Set(filteredDecisions.map((d) => d.owner_account_id).filter(Boolean)));
-  for (let i = 0; i < uniqueOwners.length; i += 10) {
+  const uniqueOwners = Array.from(new Set(filteredDecisions.map((d) => d.owner_account_id).filter(Boolean))).slice(
+    0,
+    MAX_OWNER_LOOKUPS,
+  );
+  for (let i = 0; i < uniqueOwners.length; i += 20) {
     await Promise.all(
-      uniqueOwners.slice(i, i + 10).map(async (accountId) => {
-        const profile = await getUserProfile(accountId);
+      uniqueOwners.slice(i, i + 20).map(async (accountId) => {
+        const profile = await getUserProfile(accountId).catch(() => undefined);
         ownerNames.set(accountId, profile?.displayName);
       }),
     );
@@ -161,7 +167,8 @@ export async function getDashboardDataForUser(): Promise<DashboardData> {
     metrics: scopedMetrics,
     decisions,
     spaces: visibleSpaces,
-    watchedSpaces: settings.watchedSpaces,
+    // Do not reveal configured space keys the caller cannot see.
+    watchedSpaces: settings.watchedSpaces.filter((s) => visibleSpaceKeys.has(s)),
   };
 }
 
@@ -186,8 +193,17 @@ export async function indexSpacesForUser(
     throw new Error('Select at least one valid Confluence space key to index.');
   }
 
+  const settings = await getSettings();
+  const allowedSpaces =
+    settings.watchedSpaces.length > 0 ? spaceKeys.filter((k) => settings.watchedSpaces.includes(k)) : spaceKeys;
+  if (allowedSpaces.length === 0) {
+    throw new Error(
+      `None of the selected spaces (${spaceKeys.join(', ')}) are in the configured watched spaces list. Ask an admin to update Drift Settings.`,
+    );
+  }
+
   let queuedPages = 0;
-  for (const key of spaceKeys) {
+  for (const key of allowedSpaces) {
     // Use asUser() so users can only index Confluence spaces they have access to.
     const pageIds = await listSpacePageIds(key, 500, true);
     if (pageIds.length > 0) {
@@ -195,8 +211,8 @@ export async function indexSpacesForUser(
     }
   }
 
-  log.info('dashboard.index_spaces.queued', { spaces: spaceKeys, queuedPages });
-  return { queuedPages, spaces: spaceKeys };
+  log.info('dashboard.index_spaces.queued', { spaces: allowedSpaces, queuedPages });
+  return { queuedPages, spaces: allowedSpaces };
 }
 
 const resolver = new Resolver();

@@ -41,5 +41,23 @@ describe('HMAC verification', () => {
     expect(
       verifyHmacSignature({ secret, signatureHeader: undefined, timestampHeader: ts, body, nowSeconds: now }),
     ).toBe(false);
+    expect(
+      verifyHmacSignature({
+        secret,
+        signatureHeader: signHmacPayload(secret, `${now}.5`, body),
+        timestampHeader: `${now}.5`,
+        body,
+        nowSeconds: now,
+      }),
+    ).toBe(false);
+    expect(
+      verifyHmacSignature({
+        secret,
+        signatureHeader: signHmacPayload(secret, `0x${now.toString(16)}`, body),
+        timestampHeader: `0x${now.toString(16)}`,
+        body,
+        nowSeconds: now,
+      }),
+    ).toBe(false);
   });
 });

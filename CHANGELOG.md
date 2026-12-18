@@ -16,6 +16,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Phase 7 (Quality, Security, Cost & Observability):** Stateful integration & 200/100 load sanity tests (`test/integration/`), `asUser()` space visibility enforcement across Rovo/MCP actions and `index-space`, stateless warm-container cleanup, `docs/SECURITY.md` (FSRT + OpenGrep + npm audit), `docs/COST.md`, health breakdown in `drift-status`, and `.husky/pre-commit`.
 - **Phase 8 (Marketplace, Docs & Release Tooling):** `LICENSE`, `CONTRIBUTING.md`, GitHub templates, `marketplace/` listing/privacy/security drafts, `docs/ARCHITECTURE.md`, `docs/DEMO.md`, `docs/DEVPOST.md`, self-hosted ADRs (`docs/adr/`), `scripts/seed/reset.mjs`, and `scripts/release.mjs`.
 
+## [Unreleased]
+
+### Fixed
+- Resolved `decision-removed` findings are now re-opened and re-reported when the same decision returns on a page.
+- Out-of-range numeric HTML entities in Confluence storage no longer throw during text conversion.
+- `deletePage` now removes cached link rows for the page.
+- Dashboard owner lookups are capped and tolerant, and hidden watched-space keys are no longer returned to non-admins.
+- Removed the unused `detail` input from the `drift-status` action.
+- Reordered the `v006_links` migration entry into numeric order (migration content unchanged).
+- Tightened the assignable-agent fallback to an exact `Drift` display name.
+- Logged page titles are no longer written to structured logs.
+- Fixed `deletePage` removing cached links via a post-delete subquery; it now deletes `decision` links using the decision ids collected before deletion.
+- Fixed user-scoped BM25 ranking in `checkChange` and `generateIssueBrief` when more than 20 space-visible decisions exist (added `rankCandidates`).
+- Neutralized `<new>` / `<existing>` XML boundary tags in `sanitizePromptText` and required decimal integer timestamps in `verifyHmacSignature`.
+- Excluded `decision-removed` resolved findings from `evaluateStalenessForIssue`, enforced `watchedSpaces` in dashboard `indexSpacesForUser`, and sorted dashboard `openFindings` numerically.
+- Hardened Markdown PR comments against `<!--` markers, unescaped link titles, and non-`http(s)` URLs; fixed `eval/run.ts` live matching to read `decision.decision`; aligned `explainWhy` empty-target guidance with the site app.
+- Hardened `scripts/bridge/sync.mjs` (HTTPS/localhost check, 512 KB cap, JSON check), `scripts/seed/bitbucket.mjs` (safe JSON parse on non-JSON errors), and `scripts/seed/index.mjs` (`encodeURIComponent`).
+
+### Changed
+- Added `scripts/forgeLint.mjs` and `npm run lint:manifest`; pre-commit and CI now fail on real lint errors/warnings and allow only a pending major-version approval.
+- CI runs `format:check`, pins Node to `.nvmrc`, and lints the manifest.
+- Added `scripts/bridge/sync.mjs` as a signed snapshot sender for the Bitbucket bridge.
+- Added `vite` as a direct dev dependency; aligned `@types/react` with React 18 and `@types/node` with Node 22.
+- Pinned transitive `prosemirror-view` to `1.44.4` via `overrides`; `npm audit --omit=dev` now reports 0 vulnerabilities.
+- Live eval now matches the expected decision by id, statement, or quote instead of counting any finding.
+- Docs: removed real tenant identifiers, corrected PR/assignable-agent claims, documented Forge env vars, and added `bitbucket/manifest.yml` to `.gitignore`.
+
 ## [0.1.0] - 2026-12-16
 
 ### Added

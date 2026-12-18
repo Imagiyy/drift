@@ -7,7 +7,7 @@
 
 ## Pipeline Pass Summary
 
-| Pipeline Stage | Passed | Unexpected FP | Missed FN | Rejected Decoys/Controls | Gate Rate |
+| Pipeline Stage | Passed | Unexpected FP | Missed FN | Rejected Decoys/Controls | Pass rate (simulated) |
 |---|---|---|---|---|---|
 | Extraction grounding & vetting | 21/21 | 0 | 0 | 30 | 100% / 100% |
 | Issue BM25 retrieval & vetting | 15/15 | 0 | 0 | 10 | 100% / 100% |

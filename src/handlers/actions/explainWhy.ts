@@ -6,7 +6,7 @@ export const explainWhy = (payload: ActionPayload) =>
   safely('explainWhy', async () => {
     const target = str(payload.target, 1000);
     if (!target) {
-      return { error: 'Provide a Jira issue key, pull request ref, file path, decision id, or topic.' };
+      return { error: 'Provide a Jira issue key, file path, decision id, or topic.' };
     }
     return buildWhyChain(target, { asUser: true });
   });

@@ -15,7 +15,7 @@ Engineering teams invest real effort writing ADRs, API guidelines, and security 
 - **Stale-Doc Detection & Confluence Byline:** When completed conflicting Jira issues (`Done`) diverge from a Confluence decision, Drift flags it `possibly_stale`, creates a deduplicated owner Jira task (routing to configured or discovered Jira projects), updates the Confluence byline (`confluence:contentBylineItem`), and clears staleness when the decision quote is updated or explicitly marked reviewed.
 
 ## How We Built It
-Built natively on **Atlassian Forge** (`nodejs22.x`), Forge SQL (MySQL `v001`–`v012` append-only migrations), `@forge/events` async queues, `@forge/llm` (Claude Haiku 5.5 & Sonnet 5.5), `@forge/react` UI Kit, Teamwork Graph API (`asUser().requestTeamworkGraph`), and Vitest (28 test files, 131 tests, >90% service coverage).
+Built natively on **Atlassian Forge** (`nodejs22.x`), Forge SQL (MySQL `v001`–`v012` append-only migrations), `@forge/events` async queues, `@forge/llm` (Claude Haiku 5.5 & Sonnet 5.5), `@forge/react` UI Kit, Teamwork Graph API (`asUser().requestTeamworkGraph`), and Vitest (28 test files, 135 tests, >90% service coverage).
 
 ## Challenges & Architectural Lessons
 - **Forge Scope & Storage Isolation (Spike S2):** Forge forbids mixing Bitbucket workspace scopes with site scopes (`MANIFEST_INVALID_RULE`) and isolates SQL storage per installation. We separated the companion Bitbucket app cleanly in `bitbucket/` using destination-branch in-repo ADRs (Option D) plus an inbound replay-protected static webtrigger (`decision-bridge`), preserving **Runs on Atlassian** zero-egress compliance without cross-app spoofing.

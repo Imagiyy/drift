@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { pruneOldAudits } from '../../../src/db/repo/audit';
 import { decisionIdFor, replacePageDecisions } from '../../../src/db/repo/decisions';
 import { claimFinding, reportedDecisionIds, resolveObsoleteOpenFindings } from '../../../src/db/repo/findings';
+import { deletePage } from '../../../src/db/repo/pages';
 import { ensureSchema, resetSchemaCache } from '../../../src/db/schema';
 import { mockGetAppContext, mockMigrationRunner, mockPrepare } from '../../helpers/forgeMocks';
 
@@ -27,11 +28,11 @@ describe('schema isolation across Forge installations', () => {
       'v003_findings',
       'v004_settings',
       'v005_audit',
+      'v006_links',
       'v007_decisions_lifecycle',
       'v008_issue_checks',
       'v009_findings_context',
       'v009b_findings_target_status_idx',
-      'v006_links',
       'v010_pages_team',
       'v011_settings_stale_project',
       'v012_issue_checks_coverage',
@@ -144,7 +145,7 @@ describe('decision repository deterministic IDs and upserts', () => {
     expect(clearStaleCall?.args).toEqual(['p-1']);
   });
 
-  it('reopens auto-recheck findings in claimFinding while preserving user dismissals and pruning old bridge audits', async () => {
+  it('reopens auto-recheck and decision-removed findings in claimFinding while preserving user dismissals and pruning old bridge audits', async () => {
     const queries: Array<{ query: string; args: unknown[] }> = [];
     mockPrepare.mockImplementation((query = '') => {
       const bound = {
@@ -177,7 +178,8 @@ describe('decision repository deterministic IDs and upserts', () => {
     });
     expect(claimed.claimed).toBe(true);
     const reopenQuery = queries.find(
-      (q) => q.query.includes("resolved_by = 'auto-recheck'") && q.query.includes('UPDATE findings'),
+      (q) =>
+        q.query.includes("resolved_by IN ('auto-recheck', 'decision-removed')") && q.query.includes('UPDATE findings'),
     );
     expect(reopenQuery).toBeDefined();
 
@@ -188,11 +190,39 @@ describe('decision repository deterministic IDs and upserts', () => {
 
     const reported = await reportedDecisionIds('jira', 'PAY-1');
     expect(reported.has('d-kept')).toBe(true);
-    expect(queries.some((q) => q.query.includes("NOT (status = 'resolved' AND resolved_by = 'auto-recheck')"))).toBe(
-      true,
-    );
+    expect(
+      queries.some((q) =>
+        q.query.includes("NOT (status = 'resolved' AND resolved_by IN ('auto-recheck', 'decision-removed'))"),
+      ),
+    ).toBe(true);
 
     const pruned = await pruneOldAudits('bridge.webhook_seen', '2026-12-17 00:00:00');
     expect(pruned).toBe(3);
+  });
+
+  it('deletePage removes links using collected decision ids instead of a post-delete subquery', async () => {
+    const queries: Array<{ query: string; args: unknown[] }> = [];
+    mockPrepare.mockImplementation((query = '') => {
+      const bound = {
+        execute: vi.fn(async () =>
+          query.includes('SELECT id FROM decisions WHERE page_id = ?')
+            ? { rows: [{ id: 'd-1' }, { id: 'd-2' }] }
+            : { rows: [] },
+        ),
+      };
+      return {
+        bindParams: vi.fn((...args: unknown[]) => {
+          queries.push({ query, args });
+          return bound;
+        }),
+        execute: bound.execute,
+      };
+    });
+
+    await deletePage('page-42');
+    const linkDelete = queries.find((q) => q.query.includes('DELETE FROM links'));
+    expect(linkDelete).toBeDefined();
+    expect(linkDelete?.query).not.toContain('SELECT id FROM decisions');
+    expect(linkDelete?.args).toEqual(['page-42', 'page-42', 'd-1', 'd-2', 'd-1', 'd-2']);
   });
 });

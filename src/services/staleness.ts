@@ -145,7 +145,8 @@ export async function evaluateStalenessForIssue(
   const conflicts = findings.filter(
     (f) =>
       f.verdict === 'conflict' &&
-      (f.status === 'open' || (f.status === 'resolved' && f.resolved_by !== 'auto-recheck')),
+      (f.status === 'open' ||
+        (f.status === 'resolved' && f.resolved_by !== 'auto-recheck' && f.resolved_by !== 'decision-removed')),
   );
   if (conflicts.length === 0) return { status: 'skipped', count: 0 };
 
@@ -277,10 +278,12 @@ export async function evaluateStalenessForPullRequest(input: {
     let commented = false;
     try {
       const bullets = staleHits
-        .map(
-          (h) =>
-            `- **${h.decision.statement}** — ${h.reason}${h.decision.page_url ? ` ([source](${h.decision.page_url}))` : ''}`,
-        )
+        .map((h) => {
+          const safeStatement = h.decision.statement.replaceAll('<!--', '&lt;!--');
+          const safeReason = h.reason.replaceAll('<!--', '&lt;!--');
+          const safeSource = /^https?:\/\//i.test(h.decision.page_url) ? ` ([source](${h.decision.page_url}))` : '';
+          return `- **${safeStatement}** — ${safeReason}${safeSource}`;
+        })
         .join('\n');
       await addPullRequestComment(
         workspace,

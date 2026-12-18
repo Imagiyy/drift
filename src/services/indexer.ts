@@ -116,7 +116,6 @@ export async function indexDocument(input: {
   }
   log.info('index.page', {
     pageId: input.pageId,
-    title: input.title,
     chunks: chunks.length,
     decisions: kept.length,
     rejected,

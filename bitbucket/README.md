@@ -11,9 +11,21 @@ This directory isolates the Bitbucket Cloud companion app while reusing `../src/
 ## Setup
 ```bash
 cd bitbucket
-cp manifest.template.yml manifest.yml
+cp manifest.template.yml manifest.yml   # git-ignored; edits stay local
 forge register drift-bitbucket   # populates app.id in bitbucket/manifest.yml
+forge lint
 forge deploy -e development
 forge install --product bitbucket --site <your-workspace>
 ```
+
+## Syncing Confluence decision snapshots
+
+`decision-bridge` is an inbound HMAC-signed webtrigger. A sync job signs a snapshot and POSTs it:
+
+```bash
+DRIFT_BRIDGE_URL=<webtrigger-url> DRIFT_BRIDGE_SECRET=<same secret set via forge variables> \
+  node scripts/bridge/sync.mjs snapshot.json
+```
+
+The snapshot format is documented at the top of `scripts/bridge/sync.mjs`. Set `DRIFT_BRIDGE_SECRET` on the Bitbucket app with `forge variables set --encrypt DRIFT_BRIDGE_SECRET <secret>`. Without a sender job, the companion app still enforces decisions from destination-branch ADRs.
 

@@ -84,7 +84,7 @@ export function DecisionTable({ decisions }: { decisions: DashboardDecisionRow[]
         content: <StatusLozenge status={d.status} />,
       },
       {
-        key: String(d.openFindings),
+        key: d.openFindings,
         content: (
           <Inline space="space.050" shouldWrap>
             <Lozenge appearance={d.openFindings > 0 ? 'removed' : 'default'}>{`${d.openFindings} open`}</Lozenge>

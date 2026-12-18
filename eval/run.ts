@@ -260,7 +260,7 @@ async function runOffline(): Promise<string> {
       '',
       '## Pipeline Pass Summary',
       '',
-      '| Pipeline Stage | Passed | Unexpected FP | Missed FN | Rejected Decoys/Controls | Gate Rate |',
+      '| Pipeline Stage | Passed | Unexpected FP | Missed FN | Rejected Decoys/Controls | Pass rate (simulated) |',
       '|---|---|---|---|---|---|',
       `| Extraction grounding & vetting | ${ext.tp}/${ext.tp + ext.fn} | ${ext.fp} | ${ext.fn} | ${ext.tn} | ${(ext.precision * 100).toFixed(0)}% / ${(ext.recall * 100).toFixed(0)}% |`,
       `| Issue BM25 retrieval & vetting | ${chk.tp}/${chk.tp + chk.fn} | ${chk.fp} | ${chk.fn} | ${chk.tn} | ${(chk.precision * 100).toFixed(0)}% / ${(chk.recall * 100).toFixed(0)}% |`,
@@ -295,6 +295,19 @@ async function runOffline(): Promise<string> {
   }
 }
 
+function normalizeForMatch(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+interface LiveFinding {
+  verdict?: string;
+  decision_id?: string;
+  decision?: { id?: string; decision?: string; statement?: string; quote?: string };
+}
+
 async function runLive(): Promise<void> {
   if (!liveUrl) {
     console.error(
@@ -302,6 +315,11 @@ async function runLive(): Promise<void> {
     );
     process.exit(1);
   }
+  const goldenDecisions = new Map<string, GoldenDecision>();
+  for (const page of pages) {
+    for (const decision of page.expectedDecisions) goldenDecisions.set(decision.id, decision);
+  }
+
   let tp = 0;
   let fp = 0;
   let fn = 0;
@@ -315,9 +333,20 @@ async function runLive(): Promise<void> {
       body: JSON.stringify({ kind: 'jira-issue', change: `${iss.summary}\n\n${iss.description}` }),
     });
     if (!res.ok) throw new Error(`Live eval failed on ${iss.id}: ${res.status}`);
-    const data = (await res.json()) as { findings?: Array<{ verdict: string; decision?: { statement?: string } }> };
+    const data = (await res.json()) as { findings?: LiveFinding[] };
     const found = data.findings ?? [];
     const flagged = found.length > 0;
+    const expected = iss.expectedDecisionId ? goldenDecisions.get(iss.expectedDecisionId) : undefined;
+    const expectedStatement = expected ? normalizeForMatch(expected.statement) : '';
+    const expectedQuote = expected ? normalizeForMatch(expected.source_quote) : '';
+    // Live decision ids are content hashes, so also match the expected statement/quote text.
+    const matches = (f: LiveFinding): boolean => {
+      if (!expected) return false;
+      if ((f.decision?.id ?? f.decision_id ?? '') === expected.id) return true;
+      const statement = normalizeForMatch(f.decision?.decision ?? f.decision?.statement ?? '');
+      const quote = normalizeForMatch(f.decision?.quote ?? '');
+      return Boolean((statement && statement === expectedStatement) || (quote && quote === expectedQuote));
+    };
     let pass = false;
     if (iss.expectedVerdict === 'none') {
       if (!flagged) {
@@ -326,11 +355,15 @@ async function runLive(): Promise<void> {
       } else {
         fp++;
       }
-    } else if (flagged) {
-      tp++;
-      pass = true;
     } else {
-      fn++;
+      const hit = found.some(matches);
+      if (hit) {
+        tp++;
+        pass = true;
+      } else {
+        fn++;
+        if (flagged) fp++; // flagged a different decision than the expected one
+      }
     }
     rows.push(`| ${iss.id} | ${iss.expectedVerdict} | ${found.length} | ${pass ? 'PASS' : 'FAIL'} |`);
   }

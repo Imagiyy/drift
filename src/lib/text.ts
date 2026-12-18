@@ -39,7 +39,9 @@ function decodeNumeric(entity: string): string {
   const m = /^&#(x?)([0-9a-f]+);$/i.exec(entity);
   if (!m) return ' ';
   const code = parseInt(m[2]!, m[1] ? 16 : 10);
-  return Number.isFinite(code) ? String.fromCodePoint(code) : ' ';
+  // Untrusted page HTML can contain out-of-range numeric entities; never let them throw.
+  if (!Number.isFinite(code) || code < 0 || code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) return ' ';
+  return String.fromCodePoint(code);
 }
 
 interface AdfNode {
@@ -117,7 +119,7 @@ export function truncate(text: string, max: number): string {
 }
 
 const PROMPT_BOUNDARY_TAGS =
-  /<(\/?(?:document|decisions?|change|new_decisions?|existing_decisions?|issue|untrusted_change)\b)/gi;
+  /<(\/?(?:document|decisions?|change|new_decisions?|new|existing_decisions?|existing|issue|untrusted_change)\b)/gi;
 
 /**
  * Neutralize XML-like prompt boundary closing/opening tags inside untrusted text

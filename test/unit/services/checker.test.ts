@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { checkChange, selectCandidates, vetFindings } from '../../../src/services/checker';
 import { resetSettingsCache } from '../../../src/services/settings';
 import { makeDecision } from '../../helpers/factories';
-import { mockChat, mockExecuteRaw, mockPrepare } from '../../helpers/forgeMocks';
+import { mockChat, mockExecuteRaw, mockPrepare, mockRequestConfluence } from '../../helpers/forgeMocks';
 
 describe('vetFindings', () => {
   const candidates = [
@@ -112,5 +112,59 @@ describe('checkChange LLM safety & malformed output', () => {
     });
 
     await expect(checkChange('plan', 'Use MongoDB for orders')).rejects.toThrow(/No JSON/);
+  });
+
+  it('still BM25-ranks and demotes dismissed decisions when filterForUser has more than 20 space-visible decisions', async () => {
+    const unrelated = Array.from({ length: 25 }, (_, i) =>
+      makeDecision({ id: `u-${i}`, page_id: `p-${i}`, space_key: 'ENG', statement: `Frontend button styling ${i}` }),
+    );
+    const relevantDismissed = makeDecision({
+      id: 'rel-dismissed',
+      page_id: 'p-rel-d',
+      space_key: 'ENG',
+      statement: 'Access tokens expire after 15 minutes for JWT auth',
+    });
+    const relevant = makeDecision({
+      id: 'rel-best',
+      page_id: 'p-rel-b',
+      space_key: 'ENG',
+      statement: 'Access tokens expire after 15 minutes for JWT auth',
+    });
+    const all = [...unrelated, relevantDismissed, relevant];
+
+    mockRequestConfluence.mockImplementation(async (url: string) => {
+      if (url.includes('/wiki/api/v2/spaces')) {
+        return { ok: true, status: 200, json: async () => ({ results: [{ key: 'ENG' }] }) };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ results: all.map((d) => ({ id: d.page_id })) }),
+      };
+    });
+    mockChat.mockResolvedValueOnce({
+      choices: [
+        {
+          message: {
+            content: JSON.stringify({
+              findings: [{ decision_id: 'rel-best', verdict: 'conflict', explanation: 'TTL is 24h.', confidence: 0.9 }],
+            }),
+          },
+        },
+      ],
+      usage: { total_tokens: 40 },
+    });
+
+    const outcome = await checkChange('diff', 'Increase JWT access tokens expire TTL to 24 hours', {
+      filterForUser: true,
+      decisions: all,
+      dismissals: new Map([['rel-dismissed', 5]]),
+    });
+
+    const llmArgs = mockChat.mock.calls[0]?.[0] as { messages: Array<{ content: string }> };
+    const userMsg = llmArgs.messages[1]?.content ?? '';
+    expect(userMsg.indexOf('id="rel-best"')).toBeGreaterThan(-1);
+    expect(userMsg.indexOf('id="rel-best"')).toBeLessThan(userMsg.indexOf('id="rel-dismissed"'));
+    expect(outcome.findings.map((f) => f.decision.id)).toEqual(['rel-best']);
   });
 });

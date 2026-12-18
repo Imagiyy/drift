@@ -462,6 +462,31 @@ describe('Dashboard and Admin Settings resolvers', () => {
     const res = await indexSpacesForUser({ spaceKeys: ['ENG'] });
     expect(res).toEqual({ queuedPages: 2, spaces: ['ENG'] });
     expect(queuePushes[0]?.queueKey).toBe('drift-index');
+
+    mockPrepare.mockImplementation((query = '') => {
+      const bound = {
+        execute: vi.fn(async () =>
+          query.includes('FROM settings')
+            ? {
+                rows: [
+                  {
+                    id: 'default',
+                    watched_spaces: 'ENG',
+                    min_finding_confidence: 0.7,
+                    min_decision_confidence: 0.5,
+                    comment_mode: 'comment',
+                    extract_model: 'claude-haiku-5-5',
+                    check_model: 'claude-sonnet-5-5',
+                    updated_at: '2026-12-17 00:00:00',
+                  },
+                ],
+              }
+            : { rows: [] },
+        ),
+      };
+      return { bindParams: vi.fn(() => bound), execute: bound.execute };
+    });
+    await expect(indexSpacesForUser({ spaceKeys: ['HR'] })).rejects.toThrow(/watched spaces/);
   });
 
   it('enforces Jira ADMINISTER check and validates/persists settings updates', async () => {

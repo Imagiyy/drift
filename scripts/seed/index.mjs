@@ -30,7 +30,7 @@ if (!VALID.has(what)) {
 const call = what === 'bitbucket' ? undefined : createClient(getAtlassianConfig());
 
 async function ensureSpace() {
-  const found = await call('GET', `/wiki/api/v2/spaces?keys=${SPACE}`);
+  const found = await call('GET', `/wiki/api/v2/spaces?keys=${encodeURIComponent(SPACE)}`);
   if (found.results?.[0]) return found.results[0].id;
   console.log(`Creating space ${SPACE}…`);
   await call('POST', '/wiki/rest/api/space', { key: SPACE, name: 'Lumen Pay Engineering' });

@@ -24,7 +24,15 @@ async function bbFetch(base, auth, path, init = {}) {
     headers: { Authorization: auth, ...(init.headers ?? {}) },
   });
   const text = await res.text();
-  return { ok: res.ok, status: res.status, text, json: text ? JSON.parse(text) : {} };
+  let json = {};
+  if (text) {
+    try {
+      json = JSON.parse(text);
+    } catch {
+      json = {};
+    }
+  }
+  return { ok: res.ok, status: res.status, text, json };
 }
 
 async function ensureRepo(base, auth, workspace, repo) {

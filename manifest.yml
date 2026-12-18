@@ -212,14 +212,8 @@ modules:
       name: Drift status
       function: drift-status-fn
       actionVerb: GET
-      description: Show how many pages and decisions Drift has indexed and how many
-        findings are open.
-      inputs:
-        detail:
-          title: Detail
-          type: boolean
-          required: false
-          description: Unused; reserved for a detailed breakdown.
+      description: Show how many pages and decisions Drift has indexed, how many
+        findings are open, and a health breakdown.
     - key: context-brief
       name: Generate context brief for Jira issue
       function: context-brief-fn
@@ -252,14 +246,15 @@ modules:
       function: explain-why-fn
       actionVerb: GET
       description: >
-        Trace the why-chain for a Jira issue, pull request, file path, or decision
-        (PR -> issue -> Confluence design page -> decision -> owner & team).
+        Trace the why-chain for a Jira issue, file path, decision id, or topic
+        (issue -> Confluence design page -> decision -> owner & team). Pull request
+        checks run in the separate Drift Bitbucket companion app.
       inputs:
         target:
           title: Target
           type: string
           required: true
-          description: Issue key (PAY-1), PR reference, file path, decision id, or topic.
+          description: Issue key (PAY-1), file path, decision id, or topic.
 
   # ── MCP: expose read-only tools to Claude Code, Cursor, etc. ──
   rovo:mcp:

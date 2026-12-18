@@ -22,7 +22,7 @@ Inside Claude Code, run `/mcp` and complete the Atlassian OAuth 2.1 login. Your 
 | `check-change` | Before committing or opening a PR (`change`: git diff or plan, `kind`: `diff` \| `plan`). |
 | `check-issue` | When starting work on a Jira ticket (`issueKey`). |
 | `context-brief` | To assemble a full decision brief for a Jira issue (`issueKey`). |
-| `explain-why` | To trace the decision chain (`PR -> issue -> Confluence page -> decision -> owner & team`) for a `target`. |
+| `explain-why` | To trace the decision chain (`Jira issue -> Confluence page -> decision -> owner & team`) for a `target`. Pull request findings are handled by the separate Bitbucket companion app. |
 | `drift-status` | Health and count of indexed pages, decisions, and open findings visible to the caller. |
 
 ## 3. Drop-in rules snippet (`CLAUDE.md` / `.cursorrules` / `AGENTS.md`)

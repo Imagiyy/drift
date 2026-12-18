@@ -26,7 +26,7 @@ npm run check         # tsc --noEmit + eslint + vitest
 npm run format:check  # prettier check
 npm run test:coverage # >= 80% stmts/lines on src/lib and src/services
 npm run eval          # offline pipeline evaluation gate
-forge lint            # manifest validation
+npm run lint:manifest # manifest lint (allows only a pending major-version approval)
 ```
 
 ## Deploying (Maintainers Only)
@@ -34,6 +34,6 @@ forge lint            # manifest validation
 ```bash
 npm run deploy
 # When new scopes or modules trigger a major upgrade:
-# forge deploy -e development --approve MAJOR_VERSION_RULE
+npm run deploy:approve   # forge deploy --approve MAJOR_VERSION_RULE
 ```
 

@@ -7,5 +7,6 @@ coverage/
 eval/reports/*
 !eval/reports/latest.md
 security-audit-artifacts/
+bitbucket/manifest.yml
 *.log
 .DS_Store

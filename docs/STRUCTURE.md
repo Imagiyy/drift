@@ -189,12 +189,6 @@ drift/
 │   ├── helpers/
 │   │   ├── forgeMocks.ts                  ✅      fake sql/llm/api/queue with in-memory state          [P2.0·I]
 │   │   └── factories.ts                   ✅      makeDecision(), makeFinding(), makeEvent()
-│   ├── fixtures/
-│   │   ├── pages/*.html                   🆕      Confluence storage samples (macros, tables, long)
-│   │   ├── adf/*.json                     🆕      Jira descriptions
-│   │   ├── diffs/*.diff                   🆕      PR diffs incl. lockfile/generated noise              [P4·C]
-│   │   ├── events/*.json                  🆕      real trigger payloads captured with forge logs
-│   │   └── llm/*.json                     🆕      recorded model outputs (good, malformed, injected)
 │   ├── unit/
 │   │   ├── db/         decisions
 │   │   ├── lib/        text · json · rank · adf · time · markdown · diff · chunk · keys · hmac
@@ -209,8 +203,7 @@ drift/
 │   ├── golden/
 │   │   ├── pages.json                             15 pages + expected decisions
 │   │   ├── issues.json                            25 issues + expected verdicts (≈40% controls)
-│   │   └── diffs/                                 PR diffs + expected verdicts
-│   ├── run.ts                                     calls the deployed actions via forge tunnel / web trigger
+│   ├── run.ts                                     offline pipeline regression test + optional live endpoint mode
 │   └── reports/                                   generated, git-ignored except latest.md
 │
 ├── scripts/
@@ -223,11 +216,14 @@ drift/
 │   │   │   └── pullRequests.mjs           ✅      branch → patch → expected verdict                   [P4·C]
 │   │   ├── bitbucket.mjs                  ✅      create repo, push demo-repo/, open PRs              [P4·C]
 │   │   └── reset.mjs                      ✅      delete seeded content and reseed                     [P8·I]
+│   ├── forgeLint.mjs                      ✅      forge lint wrapper allowing only a pending approval
+│   ├── bridge/sync.mjs                    ✅      HMAC-signed snapshot sender for decision-bridge
 │   └── release.mjs                        ✅      bump version, check, print release tag steps         [P8·I]
 
 ├── bitbucket/                             ✅      Companion Bitbucket Forge app (S2 isolation)       [P4·C]
 │   ├── README.md                                  register, deploy & install instructions
 │   ├── manifest.template.yml                      Bitbucket triggers, mergeCheck, static webtrigger, scopes
+│   │                                              (copy to manifest.yml locally; that file is git-ignored)
 │   └── src/index.ts                               re-exports PR & bridge handlers from ../../src
 
 ├── demo-repo/                             ✅      Source for the Bitbucket "lumen-payments" repo        [P4·C]
@@ -264,10 +260,7 @@ drift/
     │   ├── 0002-bm25-not-vectors.md
     │   ├── 0003-verbatim-quote-grounding.md
     │   └── 0004-cross-install-bridge.md
-    ├── spikes/                            ✅      S1, S2, S5, S8, S9 recorded; S3, S4, S6, S7 pending [P1·I]
-    └── images/
-        ├── architecture.png               🆕
-        └── demo/*.gif                     🆕
+    └── spikes/                            ✅      S1, S2, S5, S8, S9 recorded; S3, S4, S6, S7 pending [P1·I]
 ```
 
 ---

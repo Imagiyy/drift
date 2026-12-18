@@ -35,7 +35,9 @@ export function isDriftAssignmentEvent(event: IssueEvent): boolean {
   if (!assignee || assignee.accountType !== 'app') return false;
   const configuredAgentId = process.env.DRIFT_AGENT_ACCOUNT_ID?.trim();
   if (configuredAgentId && assignee.accountId === configuredAgentId) return true;
-  return /\bdrift\b/i.test(assignee.displayName ?? '');
+  // Set DRIFT_AGENT_ACCOUNT_ID in production. The exact-name fallback avoids matching
+  // unrelated apps whose display name merely contains the word "drift".
+  return (assignee.displayName ?? '').trim().toLowerCase() === 'drift';
 }
 
 export async function onIssueEvent(event: IssueEvent): Promise<void> {

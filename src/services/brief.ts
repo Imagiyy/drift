@@ -10,7 +10,7 @@ import { completeJson } from '../llm/client';
 import { BRIEF_SYSTEM, briefUser } from '../llm/prompts';
 import { BriefResult } from '../llm/schemas';
 import type { DecisionWithSource } from '../types/decision';
-import { checkChange, decisionView, selectCandidates } from './checker';
+import { checkChange, decisionView, rankCandidates, selectCandidates } from './checker';
 import { getSettings } from './settings';
 import { filterByVisibleSpacesForUser, pickVisibleDecisionsForUser } from './visibility';
 
@@ -77,12 +77,7 @@ export async function generateIssueBrief(
   const spaceVisible = opts.asUser ? await filterByVisibleSpacesForUser(rawDecisions) : rawDecisions;
   const candidates = opts.asUser
     ? await pickVisibleDecisionsForUser(
-        selectCandidates(
-          text,
-          spaceVisible,
-          dismissals,
-          spaceVisible.length > CONFIG.candidateDecisions ? spaceVisible.length : CONFIG.candidateDecisions,
-        ),
+        spaceVisible.length > CONFIG.candidateDecisions ? rankCandidates(text, spaceVisible, dismissals) : spaceVisible,
         CONFIG.candidateDecisions,
       )
     : selectCandidates(text, spaceVisible, dismissals);

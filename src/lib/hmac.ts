@@ -24,13 +24,15 @@ export function verifyHmacSignature(input: VerifyHmacInput): boolean {
   const { secret, signatureHeader, timestampHeader, body } = input;
   if (!secret || !signatureHeader || !timestampHeader) return false;
 
-  const tsNum = Number(timestampHeader.trim());
-  if (!Number.isFinite(tsNum) || tsNum <= 0) return false;
+  const trimmedTs = timestampHeader.trim();
+  if (!/^\d+$/.test(trimmedTs)) return false;
+  const tsNum = Number(trimmedTs);
+  if (!Number.isSafeInteger(tsNum) || tsNum <= 0) return false;
   const now = input.nowSeconds ?? Math.floor(Date.now() / 1000);
   const maxSkew = input.maxSkewSeconds ?? DEFAULT_MAX_SKEW_SECONDS;
   if (Math.abs(now - tsNum) > maxSkew) return false;
 
-  const expected = signHmacPayload(secret, timestampHeader.trim(), body);
+  const expected = signHmacPayload(secret, trimmedTs, body);
   const actual = signatureHeader.trim();
   const a = Buffer.from(expected, 'utf8');
   const b = Buffer.from(actual, 'utf8');

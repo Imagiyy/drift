@@ -76,10 +76,10 @@ describe('cross-install decision bridge (Option D + static webtrigger sync)', ()
     });
 
     const stats = await indexRepoAdrs({
-      workspace: 'one-atlas-jgya',
+      workspace: 'demo-workspace',
       repoSlug: 'lumen-payments',
       ref: 'main',
-      repoWebUrl: 'https://bitbucket.org/one-atlas-jgya/lumen-payments',
+      repoWebUrl: 'https://bitbucket.org/demo-workspace/lumen-payments',
     });
 
     expect(stats).toEqual({ indexed: 1, unchanged: 0 });
