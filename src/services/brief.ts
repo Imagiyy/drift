@@ -11,7 +11,7 @@ import { BriefResult } from '../llm/schemas';
 import type { DecisionWithSource } from '../types/decision';
 import { checkChange, decisionView, selectCandidates } from './checker';
 import { getSettings } from './settings';
-import { filterVisibleDecisionsForUser } from './visibility';
+import { filterByVisibleSpacesForUser, pickVisibleDecisionsForUser } from './visibility';
 
 export interface ContextBriefOutcome {
   status: 'generated' | 'skipped';
@@ -73,8 +73,18 @@ export async function generateIssueBrief(
     repo.dismissalCounts(),
     getSettings(),
   ]);
-  const decisions = opts.asUser ? await filterVisibleDecisionsForUser(rawDecisions) : rawDecisions;
-  const candidates = selectCandidates(text, decisions, dismissals);
+  const spaceVisible = opts.asUser ? await filterByVisibleSpacesForUser(rawDecisions) : rawDecisions;
+  const candidates = opts.asUser
+    ? await pickVisibleDecisionsForUser(
+        selectCandidates(
+          text,
+          spaceVisible,
+          dismissals,
+          spaceVisible.length > CONFIG.candidateDecisions ? spaceVisible.length : CONFIG.candidateDecisions,
+        ),
+        CONFIG.candidateDecisions,
+      )
+    : selectCandidates(text, spaceVisible, dismissals);
   if (candidates.length === 0) {
     return {
       status: 'skipped',

@@ -9,7 +9,7 @@ import { completeJson } from '../llm/client';
 import { CHECK_SYSTEM, checkUser } from '../llm/prompts';
 import { CheckFinding, CheckResult, parseEach } from '../llm/schemas';
 import { getSettings } from './settings';
-import { filterVisibleDecisionsForUser } from './visibility';
+import { filterByVisibleSpacesForUser, pickVisibleDecisionsForUser } from './visibility';
 
 export type { CheckOutcome, EnrichedFinding };
 
@@ -73,9 +73,19 @@ export async function checkChange(
     repo.dismissalCounts(),
     getSettings(),
   ]);
-  const decisions = opts.filterForUser ? await filterVisibleDecisionsForUser(rawDecisions) : rawDecisions;
-  const candidates = selectCandidates(change, decisions, dismissals);
-  if (candidates.length === 0) return { findings: [], considered: 0, totalDecisions: decisions.length };
+  const spaceVisible = opts.filterForUser ? await filterByVisibleSpacesForUser(rawDecisions) : rawDecisions;
+  const candidates = opts.filterForUser
+    ? await pickVisibleDecisionsForUser(
+        selectCandidates(
+          change,
+          spaceVisible,
+          dismissals,
+          spaceVisible.length > CONFIG.candidateDecisions ? spaceVisible.length : CONFIG.candidateDecisions,
+        ),
+        CONFIG.candidateDecisions,
+      )
+    : selectCandidates(change, spaceVisible, dismissals);
+  if (candidates.length === 0) return { findings: [], considered: 0, totalDecisions: spaceVisible.length };
 
   const out = CheckResult.parse(
     await completeJson(
@@ -97,7 +107,7 @@ export async function checkChange(
   return {
     findings: vetFindings(out.findings, candidates, settings.minFindingConfidence),
     considered: candidates.length,
-    totalDecisions: decisions.length,
+    totalDecisions: spaceVisible.length,
   };
 }
 

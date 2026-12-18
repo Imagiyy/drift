@@ -142,14 +142,11 @@ export async function canViewPageAsUser(pageId: string): Promise<boolean> {
   }
 }
 
-/** Check page-level read access (`asUser()`) across unique Confluence page IDs in bounded parallel batches. */
-export async function filterAccessiblePageIdsAsUser(pageIds: string[]): Promise<Set<string>> {
-  const unique = Array.from(new Set(pageIds.filter((id) => id && !id.startsWith('repo:'))));
+async function filterPagesIndividualAsUser(pageIds: string[]): Promise<Set<string>> {
   const accessible = new Set<string>();
   const batchSize = 10;
-
-  for (let i = 0; i < unique.length; i += batchSize) {
-    const chunk = unique.slice(i, i + batchSize);
+  for (let i = 0; i < pageIds.length; i += batchSize) {
+    const chunk = pageIds.slice(i, i + batchSize);
     const checks = await Promise.all(
       chunk.map(async (id) => ({
         id,
@@ -160,6 +157,51 @@ export async function filterAccessiblePageIdsAsUser(pageIds: string[]): Promise<
       if (c.ok) accessible.add(c.id);
     }
   }
+  return accessible;
+}
+
+/**
+ * Check page-level read access (`asUser()`) across unique Confluence page IDs.
+ * Batches numeric Confluence IDs (`GET /wiki/api/v2/pages?id=...`, up to 50 per
+ * request) and falls back to individual `canViewPageAsUser` checks safely.
+ */
+export async function filterAccessiblePageIdsAsUser(pageIds: string[]): Promise<Set<string>> {
+  const unique = Array.from(new Set(pageIds.filter((id) => id && !id.startsWith('repo:'))));
+  if (unique.length === 0) return new Set();
+
+  const numericIds = unique.filter((id) => /^\d+$/.test(id));
+  const nonNumericIds = unique.filter((id) => !/^\d+$/.test(id));
+  const accessible = new Set<string>();
+
+  for (let i = 0; i < numericIds.length; i += 50) {
+    const chunk = numericIds.slice(i, i + 50);
+    if (chunk.length === 1) {
+      if (await canViewPageAsUser(chunk[0]!)) accessible.add(chunk[0]!);
+      continue;
+    }
+    try {
+      const params = new URLSearchParams({ status: 'current', limit: '250' });
+      for (const id of chunk) params.append('id', id);
+      const res = await api.asUser().requestConfluence(assumeTrustedRoute(`/wiki/api/v2/pages?${params.toString()}`));
+      if (res?.ok) {
+        const data = (await res.json()) as { results?: Array<{ id?: string | number }> };
+        for (const row of data.results ?? []) {
+          if (row.id !== undefined) accessible.add(String(row.id));
+        }
+        continue;
+      }
+    } catch {
+      // Fall back to individual fail-closed checks below.
+    }
+    const individual = await filterPagesIndividualAsUser(chunk);
+    for (const id of individual) accessible.add(id);
+  }
+
+  if (nonNumericIds.length > 0) {
+    const individual = await filterPagesIndividualAsUser(nonNumericIds);
+    for (const id of individual) accessible.add(id);
+  }
+
   return accessible;
 }
 

@@ -436,4 +436,82 @@ describe('Rovo and MCP action handlers', () => {
     expect(res.decisions.map((x) => x.id)).toEqual(['d-why']);
     expect(res.summary).toContain('1 documented decision');
   });
+
+  it('ranks across >100 Confluence pages before batched page verification and refills past restricted pages', async () => {
+    const bulkDecisions = Array.from({ length: 118 }, (_, idx) =>
+      makeDecision({
+        id: `d-bulk-${idx}`,
+        page_id: String(1000 + idx),
+        space_key: 'ENG',
+        statement: `Unrelated infrastructure standard ${idx}`,
+      }),
+    );
+    const restrictedMatch = makeDecision({
+      id: 'd-priv-match',
+      page_id: '1119',
+      space_key: 'ENG',
+      statement: 'Kafka idempotency partition key rule for checkout billing',
+    });
+    const visibleMatchPast100 = makeDecision({
+      id: 'd-visible-120',
+      page_id: '1120',
+      space_key: 'ENG',
+      statement: 'Kafka idempotency partition key rule for ledger events',
+    });
+
+    const confluenceCalls: string[] = [];
+    mockRequestConfluence.mockImplementation(async (url: string) => {
+      confluenceCalls.push(url);
+      if (url.includes('/wiki/api/v2/spaces')) {
+        return { ok: true, status: 200, json: async () => ({ results: [{ key: 'ENG' }] }) };
+      }
+      if (url.startsWith('/wiki/api/v2/pages?')) {
+        // Return only 1120 (1119 is restricted) in one batched request.
+        const results = url.includes('id=1120') ? [{ id: '1120' }] : [];
+        return { ok: true, status: 200, json: async () => ({ results }) };
+      }
+      if (url.includes('/wiki/api/v2/pages/1120')) return { ok: true, status: 200 };
+      return { ok: false, status: 404 };
+    });
+
+    mockPrepare.mockImplementation((query = '') => {
+      const bound = {
+        execute: vi.fn(async () =>
+          query.includes('FROM decisions')
+            ? { rows: [...bulkDecisions, restrictedMatch, visibleMatchPast100] }
+            : { rows: [] },
+        ),
+      };
+      return { bindParams: vi.fn(() => bound), execute: bound.execute };
+    });
+
+    const res = (await findDecisions({ query: 'Kafka idempotency partition key' })) as {
+      decisions: Array<{ id: string }>;
+    };
+    expect(res.decisions.map((d) => d.id)).toEqual(['d-visible-120']);
+    // 1 spaces call + 1 batched pages check for candidates (not 120 individual calls).
+    expect(confluenceCalls.length).toBeLessThanOrEqual(3);
+    expect(confluenceCalls.some((u) => u.startsWith('/wiki/api/v2/pages?'))).toBe(true);
+  });
+
+  it('falls back to individual fail-closed page checks if batched Confluence lookup fails', async () => {
+    const { filterAccessiblePageIdsAsUser } = await import('../../../src/atlassian/confluence');
+    const calls: string[] = [];
+    mockRequestConfluence.mockImplementation(async (url: string) => {
+      calls.push(url);
+      if (url.startsWith('/wiki/api/v2/pages?')) {
+        return { ok: false, status: 400 };
+      }
+      if (url.includes('/wiki/api/v2/pages/1001')) return { ok: true, status: 200 };
+      return { ok: false, status: 404 };
+    });
+
+    const accessible = await filterAccessiblePageIdsAsUser(['1001', '1002', 'repo:a/b:docs/adr.md']);
+    expect(Array.from(accessible)).toEqual(['1001']);
+    expect(calls.some((u) => u.startsWith('/wiki/api/v2/pages?'))).toBe(true);
+    expect(calls.some((u) => u.includes('/wiki/api/v2/pages/1001'))).toBe(true);
+    expect(calls.some((u) => u.includes('/wiki/api/v2/pages/1002'))).toBe(true);
+    // Repo pseudo-IDs never go to Confluence REST API.
+    expect(calls.some((u) => u.includes('repo:'))).toBe(false);
+  });
 });

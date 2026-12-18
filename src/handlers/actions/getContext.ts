@@ -3,7 +3,7 @@ import * as repo from '../../db/repo';
 import { extractJiraKeys } from '../../lib/keys';
 import { rank } from '../../lib/rank';
 import { decisionSearchText, decisionView } from '../../services/checker';
-import { filterVisibleDecisionsForUser } from '../../services/visibility';
+import { filterByVisibleSpacesForUser, pickVisibleDecisionsForUser } from '../../services/visibility';
 import type { ActionPayload } from '../../types/events';
 import type { FindingContext } from '../../types/finding';
 import { safely, str } from './shared';
@@ -32,9 +32,9 @@ export const getContext = (payload: ActionPayload) =>
 
     const queryTokens = target.replace(/[/\\._-]+/g, ' ').trim();
     const allRaw = await repo.listDecisions();
-    const allDecisions = await filterVisibleDecisionsForUser(allRaw);
+    const spaceVisible = await filterByVisibleSpacesForUser(allRaw);
 
-    if (allDecisions.length === 0) {
+    if (spaceVisible.length === 0) {
       return {
         target,
         decisions: [],
@@ -43,11 +43,12 @@ export const getContext = (payload: ActionPayload) =>
       };
     }
 
-    const matched = rank(
+    const ordered = rank(
       queryTokens,
-      allDecisions.map((d) => ({ ...d, text: decisionSearchText(d) })),
-      8,
+      spaceVisible.map((d) => ({ ...d, text: decisionSearchText(d) })),
+      spaceVisible.length,
     );
+    const matched = await pickVisibleDecisionsForUser(ordered, 8);
 
     const decisionIds = matched.map((d) => d.id);
     const rawFindings = await repo.listFindingsForDecisions(decisionIds);

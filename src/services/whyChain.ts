@@ -7,7 +7,7 @@ import type { FindingContext } from '../types/finding';
 import type { EntityRef, Link, WhyChain } from '../types/graph';
 import { decisionSearchText } from './checker';
 import { resolvePageOwnership } from './ownership';
-import { filterVisibleDecisionsForUser } from './visibility';
+import { filterByVisibleSpacesForUser, pickVisibleDecisionsForUser } from './visibility';
 
 function parseContext(raw: string | null | undefined): FindingContext | undefined {
   if (!raw) return undefined;
@@ -48,12 +48,13 @@ export async function buildWhyChain(rawTarget: string, opts: { asUser?: boolean 
   const seenLinks = new Set<string>();
 
   const allRaw = await repo.listDecisions(2000, true);
-  const allDecisions = useUser ? await filterVisibleDecisionsForUser(allRaw) : allRaw;
+  const allDecisions = useUser ? await filterByVisibleSpacesForUser(allRaw) : allRaw;
   const byDecisionId = new Map(allDecisions.map((d) => [d.id, d]));
 
   const jiraKeys = extractJiraKeys([target]);
   const primaryJiraKey = jiraKeys[0];
   let matchedDecisions: DecisionWithSource[] = [];
+  let decisionLimit: number;
 
   if (primaryJiraKey) {
     const issue = await getIssue(primaryJiraKey, useUser);
@@ -107,12 +108,14 @@ export async function buildWhyChain(rawTarget: string, opts: { asUser?: boolean 
 
     if (fromFindings.length > 0) {
       matchedDecisions = fromFindings;
+      decisionLimit = fromFindings.length;
     } else {
       const active = allDecisions.filter((d) => d.status !== 'superseded');
+      decisionLimit = 5;
       matchedDecisions = rank(
         `${issue.summary} ${issue.description}`,
         active.map((d) => ({ ...d, text: decisionSearchText(d) })),
-        5,
+        useUser ? active.length : decisionLimit,
       );
     }
   } else if (/^[^/\s]+\/[^#\s]+#\d+$/.test(target)) {
@@ -140,24 +143,30 @@ export async function buildWhyChain(rawTarget: string, opts: { asUser?: boolean 
       }
     }
     addNode(nodes, prRef);
+    decisionLimit = matchedDecisions.length;
   } else if (byDecisionId.has(target)) {
     matchedDecisions = [byDecisionId.get(target)!];
+    decisionLimit = 1;
   } else {
     const active = allDecisions.filter((d) => d.status !== 'superseded');
+    decisionLimit = 6;
     matchedDecisions = rank(
       target.replace(/[/\\._-]+/g, ' '),
       active.map((d) => ({ ...d, text: decisionSearchText(d) })),
-      6,
+      useUser ? active.length : decisionLimit,
     );
   }
 
   // Deduplicate decisions while preserving order.
   const seenDec = new Set<string>();
-  const uniqueDecisions = matchedDecisions.filter((d) => {
+  const dedupedDecisions = matchedDecisions.filter((d) => {
     if (seenDec.has(d.id)) return false;
     seenDec.add(d.id);
     return true;
   });
+  const uniqueDecisions = useUser
+    ? await pickVisibleDecisionsForUser(dedupedDecisions, decisionLimit)
+    : dedupedDecisions;
 
   // Resolve pages, owners, teams, and linked PRs/issues for each decision.
   const decisionViews: WhyChain['decisions'] = [];

@@ -228,4 +228,52 @@ describe('whyChain service', () => {
     const failedClosed = await buildWhyChain('billing kafka', { asUser: true });
     expect(failedClosed.decisions).toEqual([]);
   });
+
+  it('finds matching decisions past page 100 in why-chain with bounded page permission checks', async () => {
+    const bulk = Array.from({ length: 115 }, (_, idx) =>
+      makeDecision({
+        id: `dec-bulk-${idx}`,
+        page_id: String(2000 + idx),
+        space_key: 'ENG',
+        statement: `General service rule ${idx}`,
+      }),
+    );
+    const hiddenHigh = makeDecision({
+      id: 'dec-hidden-match',
+      page_id: '2115',
+      space_key: 'ENG',
+      statement: 'Outbox pattern required for ledger settlement transfers',
+    });
+    const visibleHigh = makeDecision({
+      id: 'dec-visible-match',
+      page_id: '2116',
+      space_key: 'ENG',
+      statement: 'Outbox pattern required for billing invoice transfers',
+    });
+
+    const urls: string[] = [];
+    mockRequestConfluence.mockImplementation(async (url: string) => {
+      urls.push(url);
+      if (url.includes('/wiki/api/v2/spaces')) {
+        return { ok: true, status: 200, json: async () => ({ results: [{ key: 'ENG' }] }) };
+      }
+      if (url.startsWith('/wiki/api/v2/pages?')) {
+        return { ok: true, status: 200, json: async () => ({ results: [{ id: '2116' }] }) };
+      }
+      if (url.includes('/wiki/api/v2/pages/2116')) return { ok: true, status: 200 };
+      return { ok: false, status: 404 };
+    });
+    mockPrepare.mockImplementation((query = '') => {
+      const bound = {
+        execute: vi.fn(async () =>
+          query.includes('FROM decisions') ? { rows: [...bulk, hiddenHigh, visibleHigh] } : { rows: [] },
+        ),
+      };
+      return { bindParams: vi.fn(() => bound), execute: bound.execute };
+    });
+
+    const chain = await buildWhyChain('outbox pattern transfers', { asUser: true });
+    expect(chain.decisions.map((d) => d.id)).toEqual(['dec-visible-match']);
+    expect(urls.length).toBeLessThanOrEqual(4);
+  });
 });
