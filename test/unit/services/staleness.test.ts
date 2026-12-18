@@ -243,4 +243,58 @@ describe('staleness detection and owner task creation', () => {
     await expect(evaluateStalenessForIssue('PAY-1')).rejects.toThrow('503');
     expect(deletedAudits).toHaveLength(1);
   });
+
+  it('excludes auto-recheck resolved findings from staleness evaluation and varies claimId by stale_since', async () => {
+    const { ensureStaleDecisionTask } = await import('../../../src/services/staleness');
+    const autoResolved = makeFinding({
+      target_type: 'jira',
+      target_id: 'PAY-1',
+      decision_id: 'd-1',
+      status: 'resolved',
+      resolved_by: 'auto-recheck',
+    });
+    mockPrepare.mockImplementation((query = '') => {
+      const bound = {
+        execute: vi.fn(async () => (query.includes('FROM findings') ? { rows: [autoResolved] } : { rows: [] })),
+      };
+      return { bindParams: vi.fn(() => bound), execute: bound.execute };
+    });
+
+    expect(await evaluateStalenessForIssue('PAY-1')).toEqual({ status: 'skipped', count: 0 });
+    expect(mockChat).not.toHaveBeenCalled();
+
+    const auditIds: string[] = [];
+    mockPrepare.mockImplementation((query = '') => {
+      const bound = {
+        execute: vi.fn(async () => {
+          if (query.includes('FROM pages')) return { rows: [{ page_id: 'p-1', owner_account_id: 'acc-1' }] };
+          if (query.includes('INSERT IGNORE INTO audit')) return { rows: { affectedRows: 1 } };
+          return { rows: [] };
+        }),
+      };
+      return {
+        bindParams: vi.fn((...args: unknown[]) => {
+          if (query.includes('INSERT IGNORE INTO audit')) auditIds.push(String(args[0]));
+          return bound;
+        }),
+        execute: bound.execute,
+      };
+    });
+    mockRequestJira.mockImplementation(async (url: string, init?: { method?: string }) => {
+      if (init?.method === 'POST') return { ok: true, status: 201, json: async () => ({ id: '1', key: 'ENG-1' }) };
+      if (url.includes('/rest/api/3/project/search')) {
+        return { ok: true, status: 200, json: async () => ({ values: [{ id: '1', key: 'ENG', name: 'Eng' }] }) };
+      }
+      return { ok: true, status: 200, json: async () => ({ accountId: 'acc-1', displayName: 'Owner' }) };
+    });
+
+    await ensureStaleDecisionTask(makeDecision({ id: 'd-1', page_id: 'p-1', stale_since: '2026-12-01 00:00:00' }), {
+      triggerRef: 'page:p-1',
+    });
+    await ensureStaleDecisionTask(makeDecision({ id: 'd-1', page_id: 'p-1', stale_since: '2026-12-10 00:00:00' }), {
+      triggerRef: 'page:p-1',
+    });
+    expect(auditIds).toHaveLength(2);
+    expect(auditIds[0]).not.toBe(auditIds[1]);
+  });
 });

@@ -60,21 +60,30 @@ export async function checkPullRequest(params: CheckPullRequestParams): Promise<
   }
 
   const repoWebUrl = pr.url ? pr.url.replace(/\/pull-requests\/\d+.*$/, '') : undefined;
-  const { decisions, decisionsSource } = await resolveDecisionsForPullRequest({
-    workspace,
-    repoSlug,
-    destinationBranch: pr.destinationBranch || 'main',
-    repoWebUrl,
-  });
+  const [settings, { decisions, decisionsSource }] = await Promise.all([
+    getSettings(),
+    resolveDecisionsForPullRequest({
+      workspace,
+      repoSlug,
+      destinationBranch: pr.destinationBranch || 'main',
+      repoWebUrl,
+    }),
+  ]);
 
   if (decisions.length === 0) {
-    if (post) await repo.upsertIssueCheckHash(checkKey, textHash);
+    if (post) {
+      await repo.resolveObsoleteOpenFindings('bitbucket-pr', targetId, []);
+      await repo.upsertIssueCheckHash(checkKey, textHash);
+    }
     return { status: 'clean', considered: 0, decisionsSource };
   }
 
-  const { findings, considered } = await checkChange('diff', changeText);
+  const { findings, considered } = await checkChange('diff', changeText, { decisions, settings });
   if (findings.length === 0) {
-    if (post) await repo.upsertIssueCheckHash(checkKey, textHash);
+    if (post) {
+      await repo.resolveObsoleteOpenFindings('bitbucket-pr', targetId, []);
+      await repo.upsertIssueCheckHash(checkKey, textHash);
+    }
     return { status: 'clean', considered, decisionsSource };
   }
 
@@ -102,6 +111,11 @@ export async function checkPullRequest(params: CheckPullRequestParams): Promise<
   };
   const contextJson = JSON.stringify(contextObj);
 
+  await repo.resolveObsoleteOpenFindings(
+    'bitbucket-pr',
+    targetId,
+    findings.map((f) => f.decision.id),
+  );
   const already = await repo.reportedDecisionIds('bitbucket-pr', targetId);
   const fresh = findings.filter((f) => !already.has(f.decision.id));
   const claimed: Array<EnrichedFinding & { findingId: string }> = [];
@@ -121,33 +135,30 @@ export async function checkPullRequest(params: CheckPullRequestParams): Promise<
     if (res.claimed) claimed.push({ ...f, findingId: res.id });
   }
 
-  if (claimed.length > 0) {
-    const settings = await getSettings();
-    if (settings.commentMode === 'comment') {
-      try {
-        await addPullRequestComment(
-          workspace,
-          repoSlug,
-          prId,
-          buildPrFindingsMarkdown(
-            claimed.map((f) => ({
-              verdict: f.verdict,
-              decisionStatement: f.decision.statement,
-              explanation: f.explanation,
-              suggestion: f.suggestion,
-              confidence: f.confidence,
-              pageTitle: f.decision.page_title,
-              pageUrl: f.decision.page_url,
-              sourceQuote: f.decision.source_quote,
-              findingId: f.findingId,
-            })),
-            jiraKeys,
-          ),
-        );
-      } catch (e) {
-        for (const f of claimed) await repo.deleteFindingById(f.findingId);
-        throw e;
-      }
+  if (claimed.length > 0 && settings.commentMode === 'comment') {
+    try {
+      await addPullRequestComment(
+        workspace,
+        repoSlug,
+        prId,
+        buildPrFindingsMarkdown(
+          claimed.map((f) => ({
+            verdict: f.verdict,
+            decisionStatement: f.decision.statement,
+            explanation: f.explanation,
+            suggestion: f.suggestion,
+            confidence: f.confidence,
+            pageTitle: f.decision.page_title,
+            pageUrl: f.decision.page_url,
+            sourceQuote: f.decision.source_quote,
+            findingId: f.findingId,
+          })),
+          jiraKeys,
+        ),
+      );
+    } catch (e) {
+      for (const f of claimed) await repo.deleteFindingById(f.findingId);
+      throw e;
     }
   }
 

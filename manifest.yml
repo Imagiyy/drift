@@ -22,6 +22,10 @@ modules:
       events:
         - avi:confluence:created:page
         - avi:confluence:updated:page
+        - avi:confluence:archived:page
+        - avi:confluence:restored:page
+        - avi:confluence:unarchived:page
+        - avi:confluence:moved:page
     - key: issue-trigger
       function: on-issue-event
       events:
@@ -348,8 +352,6 @@ permissions:
     - write:jira-work
     - read:graph:user:atlassian
     - read:graph:team:atlassian
-    - read:graph:page:confluence
-    - read:graph:issue:jira
 
 app:
   runtime:

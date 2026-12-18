@@ -67,10 +67,12 @@ export async function listIssueFindingsForUser(
     citedDecisions.length > 0 ? await filterVisibleDecisionsForUser(citedDecisions, { allowRepo: true }) : [];
   const byId = new Map(visibleCited.map((d) => [d.id, d]));
 
+  const visibleFindings = findings.filter((f) => byId.has(f.decision_id));
+
   return {
     issueKey,
-    findings: findings.map((f) => {
-      const d = byId.get(f.decision_id);
+    findings: visibleFindings.map((f) => {
+      const d = byId.get(f.decision_id)!;
       return {
         id: f.id,
         verdict: f.verdict,
@@ -79,9 +81,9 @@ export async function listIssueFindingsForUser(
         decisionStatement: f.decision_statement,
         explanation: f.explanation,
         suggestion: f.suggestion,
-        sourceQuote: d?.source_quote ?? '',
-        pageTitle: d?.page_title ?? 'Decision record',
-        pageUrl: d?.page_url ?? '',
+        sourceQuote: d.source_quote,
+        pageTitle: d.page_title,
+        pageUrl: d.page_url,
         createdAt: f.created_at,
       };
     }),

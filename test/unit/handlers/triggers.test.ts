@@ -109,6 +109,16 @@ describe('Confluence and lifecycle triggers', () => {
     expect(queuePushes).toHaveLength(1);
     expect(queuePushes[0]?.queueKey).toBe('drift-index');
     expect(queuePushes[0]?.events[0]).toMatchObject({ body: { pageId: 'p-1' }, delayInSeconds: 30 });
+
+    await onPageEvent(
+      makeEvent('page', { eventType: 'avi:confluence:restored:page', content: { id: 'p-2', type: 'page' } }),
+    );
+    await onPageEvent(
+      makeEvent('page', { eventType: 'avi:confluence:archived:page', content: { id: 'p-3', type: 'page' } }),
+    );
+    expect(queuePushes[1]?.events[0]).toMatchObject({ body: { pageId: 'p-2', force: true } });
+    expect(queuePushes[2]?.events[0]).toMatchObject({ body: { pageId: 'p-3' } });
+    expect((queuePushes[2]?.events[0] as { body: { force?: boolean } }).body.force).toBeUndefined();
   });
 
   it('batches enqueuePages into chunks of 50', async () => {
@@ -158,15 +168,23 @@ describe('Bitbucket PR triggers and merge check', () => {
     });
   });
 
-  it('evaluates bitbucket:mergeCheck using open conflict rows', async () => {
-    mockPrepare.mockImplementationOnce(() => {
+  it('evaluates bitbucket:mergeCheck using open conflict rows and prefers UUID refs consistently', async () => {
+    const boundCalls: unknown[][] = [];
+    mockPrepare.mockImplementation((query = '') => {
       const bound = {
-        execute: vi.fn(async () => ({
-          rows: [{ status: 'open', verdict: 'conflict', decision_statement: 'No direct Ledger calls' }],
-        })),
+        execute: vi.fn(async () =>
+          query.includes('FROM findings')
+            ? {
+                rows: [{ status: 'open', verdict: 'conflict', decision_statement: 'No direct Ledger calls' }],
+              }
+            : { rows: [] },
+        ),
       };
       return {
-        bindParams: vi.fn(() => bound),
+        bindParams: vi.fn((...args: unknown[]) => {
+          boundCalls.push(args);
+          return bound;
+        }),
         execute: bound.execute,
       };
     });
@@ -178,5 +196,13 @@ describe('Bitbucket PR triggers and merge check', () => {
     });
     expect(res.success).toBe(false);
     expect(res.message).toContain('1 open decision conflict');
+
+    const resUuid = await mergeCheck({
+      workspace: { uuid: '{ws-uuid}', slug: 'ws' },
+      repository: { uuid: '{repo-uuid}', slug: 'lumen-payments' },
+      pullRequest: { id: 9 },
+    } as never);
+    expect(resUuid.success).toBe(false);
+    expect(boundCalls.some((args) => args.includes('{ws-uuid}/{repo-uuid}#9'))).toBe(true);
   });
 });

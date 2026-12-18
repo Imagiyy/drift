@@ -82,3 +82,12 @@ export async function hasAudit(action: string, targetType: string, targetId: str
     .execute();
   return r.rows.length > 0;
 }
+
+export async function pruneOldAudits(action: string, cutoffMysqlDatetime: string): Promise<number> {
+  await ensureSchema();
+  const r = await sql
+    .prepare<UpdateQueryResponse>('DELETE FROM audit WHERE action = ? AND created_at <= ?')
+    .bindParams(action, cutoffMysqlDatetime)
+    .execute();
+  return r.rows?.affectedRows ?? 0;
+}

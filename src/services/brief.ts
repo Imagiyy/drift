@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { addComment, getIssue, issueText } from '../atlassian/jira';
+import { getUserProfile } from '../atlassian/users';
 import { CONFIG } from '../config';
 import * as repo from '../db/repo';
 import { buildContextBriefComment } from '../lib/adf';
@@ -88,7 +89,7 @@ export async function generateIssueBrief(
   if (candidates.length === 0) {
     return {
       status: 'skipped',
-      reason: 'no decisions indexed yet',
+      reason: rawDecisions.length === 0 ? 'no decisions indexed yet' : 'no visible decisions for current user',
       relevantDecisions: [],
       conflicts: [],
       openQuestions: [],
@@ -121,7 +122,11 @@ export async function generateIssueBrief(
   let posted = false;
   try {
     const [checkOutcome, rawBrief] = await Promise.all([
-      checkChange('jira-issue', text, { filterForUser: opts.asUser ?? false }),
+      checkChange('jira-issue', text, {
+        preselectedCandidates: candidates,
+        totalDecisionsCount: spaceVisible.length,
+        settings,
+      }),
       completeJson(
         settings.extractModel,
         BRIEF_SYSTEM,
@@ -149,6 +154,15 @@ export async function generateIssueBrief(
     }));
 
     if (opts.post) {
+      const ownerNames = new Map<string, string | undefined>();
+      const ownerIds = Array.from(new Set(vetted.map((v) => v.decision.owner_account_id).filter(Boolean)));
+      await Promise.all(
+        ownerIds.map(async (accountId) => {
+          const profile = await getUserProfile(accountId);
+          ownerNames.set(accountId, profile?.displayName);
+        }),
+      );
+
       await addComment(
         issue.key,
         buildContextBriefComment({
@@ -160,6 +174,7 @@ export async function generateIssueBrief(
             relevance: v.relevance,
             pageTitle: v.decision.page_title,
             pageUrl: v.decision.page_url,
+            ownerName: v.decision.owner_account_id ? ownerNames.get(v.decision.owner_account_id) : undefined,
             ownerAccountId: v.decision.owner_account_id || undefined,
           })),
           openQuestions: parsed.open_questions,

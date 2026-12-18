@@ -101,6 +101,52 @@ describe('issuePanel resolver authorization and actions', () => {
     expect(queuePushes[0]?.queueKey).toBe('drift-check');
   });
 
+  it('omits findings referencing restricted Confluence decisions from listIssueFindingsForUser', async () => {
+    const fVisible = makeFinding({
+      id: 'f-vis',
+      target_id: 'PAY-5',
+      decision_id: 'd-eng',
+      decision_statement: 'Visible ENG rule',
+    });
+    const fSecret = makeFinding({
+      id: 'f-sec',
+      target_id: 'PAY-5',
+      decision_id: 'd-sec',
+      decision_statement: 'Confidential SEC rule',
+    });
+    const dEng = makeDecision({ id: 'd-eng', page_id: 'p-1', space_key: 'ENG' });
+    const dSec = makeDecision({ id: 'd-sec', page_id: 'p-sec', space_key: 'SEC' });
+
+    mockRequestJira.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        key: 'PAY-5',
+        fields: { summary: 'S', description: null, issuetype: { name: 'Task' }, status: { name: 'To Do' }, labels: [] },
+      }),
+    });
+    mockRequestConfluence.mockImplementation(async (url: string) => {
+      if (url.includes('/wiki/api/v2/spaces')) {
+        return { ok: true, status: 200, json: async () => ({ results: [{ key: 'ENG' }] }) };
+      }
+      if (url.includes('/wiki/api/v2/pages/p-1')) return { ok: true, status: 200 };
+      return { ok: false, status: 404 };
+    });
+    mockPrepare.mockImplementation((query = '') => {
+      const bound = {
+        execute: vi.fn(async () => {
+          if (query.includes('FROM findings')) return { rows: [fVisible, fSecret] };
+          if (query.includes('FROM decisions')) return { rows: [dEng, dSec] };
+          return { rows: [] };
+        }),
+      };
+      return { bindParams: vi.fn(() => bound), execute: bound.execute };
+    });
+
+    const listed = await listIssueFindingsForUser({}, { extension: { issue: { key: 'PAY-5' } }, accountId: 'u-1' });
+    expect(listed.findings.map((f) => f.id)).toEqual(['f-vis']);
+  });
+
   it('rejects cross-issue finding mutations and invalid issue keys', async () => {
     await expect(listIssueFindingsForUser({ issueKey: 'invalid' }, { accountId: 'u-1' })).rejects.toThrow(
       /Missing or invalid Jira issue key/,
@@ -180,6 +226,7 @@ describe('Confluence byline resolver and daily maintenance', () => {
       const bound = {
         execute: vi.fn(async () => {
           if (query.includes('DELETE FROM links')) return { rows: { affectedRows: 2 } };
+          if (query.includes('DELETE FROM audit')) return { rows: { affectedRows: 1 } };
           if (query.includes('FROM pages')) return { rows: [] };
           if (query.includes("status = 'possibly_stale'")) return { rows: [] };
           return { rows: [] };
@@ -189,7 +236,66 @@ describe('Confluence byline resolver and daily maintenance', () => {
     });
 
     const res = await dailyMaintenance();
-    expect(res).toEqual({ prunedLinks: 2, refreshedPages: 0, staleTasksCreated: 0 });
+    expect(res).toEqual({
+      prunedLinks: 2,
+      prunedAudits: 1,
+      purgedPages: 0,
+      refreshedPages: 0,
+      staleTasksCreated: 0,
+    });
+  });
+
+  it('purges deleted Confluence pages, skips repo pages, and caches owner lookups in dailyMaintenance', async () => {
+    resetUsersCache();
+    const deletedPages: string[] = [];
+    mockPrepare.mockImplementation((query = '') => {
+      const bound = {
+        execute: vi.fn(async () => {
+          if (query.includes('DELETE FROM links')) return { rows: { affectedRows: 0 } };
+          if (query.includes('DELETE FROM audit')) return { rows: { affectedRows: 0 } };
+          if (query.includes('ORDER BY indexed_at')) {
+            return {
+              rows: [
+                { page_id: '101', space_key: 'ENG', owner_account_id: 'acc-1' },
+                { page_id: '102', space_key: 'ENG', owner_account_id: 'acc-1' },
+                { page_id: '999', space_key: 'ENG', owner_account_id: 'acc-2' },
+                { page_id: 'repo:abc', space_key: 'ws/repo', owner_account_id: '' },
+              ],
+            };
+          }
+          if (query.includes('FROM pages WHERE page_id = ?')) {
+            return { rows: [{ page_id: '101', owner_account_id: 'acc-1', team_id: '', owner_team_name: '' }] };
+          }
+          return { rows: [] };
+        }),
+      };
+      return {
+        bindParams: vi.fn((...args: unknown[]) => {
+          if (query.includes('DELETE FROM pages WHERE page_id = ?')) deletedPages.push(String(args[0]));
+          return bound;
+        }),
+        execute: bound.execute,
+      };
+    });
+
+    mockRequestConfluence.mockImplementation(async (url: string) => {
+      if (url.startsWith('/wiki/api/v2/pages?')) {
+        return { ok: true, status: 200, json: async () => ({ results: [{ id: '101' }, { id: '102' }] }) };
+      }
+      if (url.includes('/properties?')) return { ok: false, status: 404 };
+      return { ok: false, status: 404 };
+    });
+    mockRequestJira.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ accountId: 'acc-1', displayName: 'Priya Nair' }),
+    });
+
+    const res = await dailyMaintenance();
+    expect(res).toMatchObject({ purgedPages: 1, refreshedPages: 2 });
+    expect(deletedPages).toEqual(['999']);
+    // Shared owner across 101 and 102 triggers only one Jira user lookup.
+    expect(mockRequestJira).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -236,8 +342,9 @@ describe('Dashboard and Admin Settings resolvers', () => {
       })
       .mockResolvedValueOnce({
         rows: [
-          { decision_id: 'd-eng', status: 'open', n: 1 },
-          { decision_id: 'd-eng', status: 'dismissed', n: 1 },
+          { decision_id: 'd-eng', status: 'open', verdict: 'conflict', n: 1 },
+          { decision_id: 'd-eng', status: 'dismissed', verdict: 'risk', n: 1 },
+          { decision_id: 'd-sec', status: 'open', verdict: 'conflict', n: 4 },
         ],
       });
 
@@ -245,6 +352,15 @@ describe('Dashboard and Admin Settings resolvers', () => {
       const bound = {
         execute: vi.fn(async () => {
           if (query.includes('FROM decisions')) return { rows: [visibleDec, restrictedSameSpaceDec, secretDec] };
+          if (query.includes('FROM pages')) {
+            return {
+              rows: [
+                { page_id: 'p-1', space_key: 'ENG' },
+                { page_id: 'p-eng-priv', space_key: 'ENG' },
+                { page_id: 'p-secret', space_key: 'SEC' },
+              ],
+            };
+          }
           return { rows: [] };
         }),
       };
@@ -259,6 +375,9 @@ describe('Dashboard and Admin Settings resolvers', () => {
           json: async () => ({ results: [{ id: 'sp-1', key: 'ENG', name: 'Engineering' }] }),
         };
       }
+      if (url.startsWith('/wiki/api/v2/pages?')) {
+        return { ok: true, status: 200, json: async () => ({ results: [{ id: 'p-1' }] }) };
+      }
       if (url.includes('/wiki/api/v2/pages/p-1')) return { ok: true, status: 200 };
       if (url.includes('/wiki/api/v2/pages/p-eng-priv')) return { ok: false, status: 404 };
       return { ok: false, status: 404 };
@@ -270,10 +389,12 @@ describe('Dashboard and Admin Settings resolvers', () => {
     });
 
     const dash = await getDashboardDataForUser();
-    expect(dash.metrics.activeDecisions).toBe(2);
-    expect(dash.metrics.staleDecisions).toBe(1);
+    expect(dash.metrics.pages).toBe(1);
+    expect(dash.metrics.activeDecisions).toBe(1);
+    expect(dash.metrics.staleDecisions).toBe(0);
     expect(dash.metrics.openConflicts).toBe(1);
     expect(dash.metrics.dismissalRate).toBe(0.5);
+    expect(dash.metrics.findingsByDecision['d-sec']).toBeUndefined();
     expect(dash.decisions.map((d) => d.id)).toEqual(['d-eng']);
     expect(dash.decisions[0]).toMatchObject({ ownerName: 'Priya Nair', openFindings: 1, dismissedFindings: 1 });
   });

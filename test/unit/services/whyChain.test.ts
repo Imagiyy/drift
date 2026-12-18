@@ -4,6 +4,7 @@ import { buildWhyChain } from '../../../src/services/whyChain';
 import { makeDecision, makeFinding } from '../../helpers/factories';
 import {
   mockPrepare,
+  mockRequestBitbucket,
   mockRequestConfluence,
   mockRequestJira,
   mockRequestTeamworkGraph,
@@ -71,13 +72,14 @@ describe('whyChain service', () => {
         json: async () => ({ accountId: 'acc-owner', displayName: 'Priya Nair' }),
       });
 
+    mockRequestBitbucket.mockResolvedValueOnce({ ok: true, status: 200 });
     mockRequestTeamworkGraph.mockResolvedValueOnce({
       ok: true,
       status: 200,
       json: async () => ({
         data: {
-          cypherQuery: {
-            edges: [{ node: { columns: [{ value: { id: 'team-pay', displayName: 'Payments Core' } }] } }],
+          atlassianUserInTeams: {
+            edges: [{ node: { id: 'team-pay', displayName: 'Payments Core' } }],
           },
         },
       }),
@@ -275,5 +277,12 @@ describe('whyChain service', () => {
     const chain = await buildWhyChain('outbox pattern transfers', { asUser: true });
     expect(chain.decisions.map((d) => d.id)).toEqual(['dec-visible-match']);
     expect(urls.length).toBeLessThanOrEqual(4);
+  });
+
+  it('refuses restricted Bitbucket PR targets in whyChain when asUser=true', async () => {
+    mockRequestBitbucket.mockResolvedValueOnce({ ok: false, status: 403 });
+    const chain = await buildWhyChain('ws/private-repo#42', { asUser: true });
+    expect(chain.decisions).toEqual([]);
+    expect(chain.summary).toContain('not visible');
   });
 });

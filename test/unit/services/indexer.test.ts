@@ -278,4 +278,62 @@ describe('indexPage chunking', () => {
     const outcome = await indexPage('p-sup-err');
     expect(outcome).toEqual({ status: 'indexed', decisions: 1, rejected: 0 });
   });
+
+  it('re-indexes unchanged pages when force=true and syncs empty page bylines without redundant PUTs', async () => {
+    mockPrepare.mockImplementation((query?: string) => {
+      const bound = {
+        execute: vi.fn(async () => {
+          if (query?.includes('SELECT * FROM pages WHERE page_id = ?')) {
+            return { rows: [{ page_id: 'p-same', content_hash: 'existing-hash' }] };
+          }
+          return { rows: [] };
+        }),
+      };
+      return { bindParams: vi.fn(() => bound), execute: bound.execute };
+    });
+
+    const putCalls: string[] = [];
+    mockRequestConfluence.mockImplementation(async (url: string, init?: { method?: string }) => {
+      if (init?.method === 'PUT') putCalls.push(url);
+      if (url.includes('/wiki/api/v2/pages/p-same/properties?')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            results: [
+              {
+                id: 'prop-1',
+                value: { title: 'Drift: 0 decisions', tooltip: '0 documented decision(s)' },
+                version: { number: 1 },
+              },
+            ],
+          }),
+        };
+      }
+      if (url.includes('/wiki/api/v2/pages/p-same')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            id: 'p-same',
+            title: 'Tiny Page',
+            spaceId: 's-1',
+            status: 'current',
+            version: { number: 2 },
+            body: { storage: { value: '<p>Too short.</p>' } },
+            _links: { base: 'https://x.atlassian.net/wiki', webui: '/spaces/ENG/pages/p-same' },
+          }),
+        };
+      }
+      if (url.includes('/wiki/api/v2/spaces/s-1')) {
+        return { ok: true, status: 200, json: async () => ({ key: 'ENG' }) };
+      }
+      return { ok: false, status: 404 };
+    });
+
+    const outcome = await indexPage('p-same', { force: true });
+    expect(outcome).toEqual({ status: 'empty' });
+    // Existing matching byline property skips redundant PUT.
+    expect(putCalls).toEqual([]);
+  });
 });

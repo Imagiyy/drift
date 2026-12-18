@@ -232,16 +232,27 @@ describe('pullRequests service', () => {
   });
 
   it('evaluates Bitbucket mergeCheck pass/fail from open PR conflict findings without calling LLM', async () => {
-    mockPrepare.mockImplementationOnce(() => {
+    const boundCalls: Array<{ query: string; args: unknown[] }> = [];
+    mockPrepare.mockImplementation((query = '') => {
       const bound = {
-        execute: vi.fn(async () => ({
-          rows: [
-            { status: 'open', verdict: 'conflict', decision_statement: 'Billing must never call Ledger' },
-            { status: 'dismissed', verdict: 'conflict', decision_statement: 'Old rule' },
-          ],
-        })),
+        execute: vi.fn(async () =>
+          query.includes('FROM findings')
+            ? {
+                rows: [
+                  { status: 'open', verdict: 'conflict', decision_statement: 'Billing must never call Ledger' },
+                  { status: 'dismissed', verdict: 'conflict', decision_statement: 'Old rule' },
+                ],
+              }
+            : { rows: [] },
+        ),
       };
-      return { bindParams: vi.fn(() => bound), execute: bound.execute };
+      return {
+        bindParams: vi.fn((...args: unknown[]) => {
+          boundCalls.push({ query, args });
+          return bound;
+        }),
+        execute: bound.execute,
+      };
     });
 
     const blocked = await evaluateMergeCheck('ws', 'lumen-payments', 7);
@@ -249,16 +260,69 @@ describe('pullRequests service', () => {
     expect(blocked.message).toContain('1 open decision conflict');
     expect(mockChat).not.toHaveBeenCalled();
 
-    mockPrepare.mockImplementationOnce(() => {
+    mockPrepare.mockImplementation((query = '') => {
       const bound = {
-        execute: vi.fn(async () => ({
-          rows: [{ status: 'open', verdict: 'risk', decision_statement: 'Use minor units' }],
-        })),
+        execute: vi.fn(async () =>
+          query.includes('FROM findings')
+            ? { rows: [{ status: 'open', verdict: 'risk', decision_statement: 'Use minor units' }] }
+            : { rows: [] },
+        ),
       };
       return { bindParams: vi.fn(() => bound), execute: bound.execute };
     });
 
     const allowed = await evaluateMergeCheck('ws', 'lumen-payments', 7);
     expect(allowed.success).toBe(true);
+  });
+
+  it('auto-resolves obsolete open PR findings when a re-check finds the fix clean', async () => {
+    const adr = makeDecision({ id: 'dec-1', source_kind: 'repo', statement: 'No MongoDB allowed' });
+    mockRequestBitbucket
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          id: 12,
+          title: 'PAY-12 remove MongoDB',
+          state: 'OPEN',
+          source: { branch: { name: 'fix/PAY-12' }, commit: { hash: 'aaa' } },
+          destination: { branch: { name: 'main' } },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => 'diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n+export const ok = true;\n',
+      });
+
+    const updateQueries: Array<{ query: string; args: unknown[] }> = [];
+    mockExecuteRaw.mockResolvedValue({ rows: [] });
+    mockPrepare.mockImplementation((query = '') => {
+      const bound = {
+        execute: vi.fn(async () => {
+          if (query.includes('FROM decisions')) return { rows: [adr] };
+          if (query.includes("resolved_by = 'auto-recheck'")) return { rows: { affectedRows: 1 } };
+          return { rows: [] };
+        }),
+      };
+      return {
+        bindParams: vi.fn((...args: unknown[]) => {
+          updateQueries.push({ query, args });
+          return bound;
+        }),
+        execute: bound.execute,
+      };
+    });
+
+    mockChat.mockResolvedValueOnce({
+      choices: [{ message: { content: JSON.stringify({ findings: [] }) } }],
+      usage: { total_tokens: 40 },
+    });
+
+    const outcome = await checkPullRequest({ workspace: 'ws', repoSlug: 'repo', prId: 12 });
+    expect(outcome).toMatchObject({ status: 'clean' });
+    expect(
+      updateQueries.some((u) => u.query.includes("resolved_by = 'auto-recheck'") && u.args.includes('ws/repo#12')),
+    ).toBe(true);
   });
 });

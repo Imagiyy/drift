@@ -86,7 +86,7 @@ export async function triggerPageReindexForUser(
   if (!allowed) throw new Error(`Page ${pageId} not found or not accessible.`);
 
   const clearStale = Boolean(payload?.clearStale);
-  await indexQueue.push({ body: { pageId, clearStale }, concurrency: { key: 'index', limit: 3 } });
+  await indexQueue.push({ body: { pageId, clearStale, force: true }, concurrency: { key: 'index', limit: 3 } });
   log.info('byline.reindex.queued', { pageId, clearStale });
   return { queued: true, pageId };
 }

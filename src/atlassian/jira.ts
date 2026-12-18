@@ -15,7 +15,7 @@ export async function getIssue(issueKey: string, asUser = false): Promise<JiraIs
   const res = await client.requestJira(
     route`/rest/api/3/issue/${issueKey}?fields=summary,description,issuetype,status,labels`,
   );
-  if (res.status === 404) return undefined;
+  if (res.status === 404 || (asUser && (res.status === 401 || res.status === 403))) return undefined;
   if (!res.ok) throw new Error(`Jira get issue ${issueKey} failed: ${res.status} ${await res.text()}`);
   const json = (await res.json()) as {
     key: string;

@@ -133,10 +133,84 @@ describe('Rovo and MCP action handlers', () => {
 
     const hiddenBrief = await contextBriefAction({ issueKey: 'SEC-99' });
     expect(hiddenBrief).toMatchObject({ status: 'skipped', reason: 'issue not found or not visible' });
+
+    const fVisible = {
+      id: 'f-vis',
+      decision_id: 'd-vis',
+      status: 'open',
+      verdict: 'conflict',
+      decision_statement: 'Visible ENG rule',
+    };
+    const fSecret = {
+      id: 'f-sec',
+      decision_id: 'd-sec',
+      status: 'open',
+      verdict: 'conflict',
+      decision_statement: 'Secret treasury rule',
+    };
+    const dVis = makeDecision({ id: 'd-vis', page_id: 'p-vis', space_key: 'ENG' });
+    const dSec = makeDecision({ id: 'd-sec', page_id: 'p-sec', space_key: 'SEC' });
+    mockRequestJira.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        key: 'PAY-5',
+        fields: { summary: 'S', description: null, issuetype: { name: 'Task' }, status: { name: 'To Do' }, labels: [] },
+      }),
+    });
+    mockRequestConfluence.mockImplementation(async (url: string) => {
+      if (url.includes('/wiki/api/v2/spaces')) {
+        return { ok: true, status: 200, json: async () => ({ results: [{ key: 'ENG' }] }) };
+      }
+      if (url.includes('/wiki/api/v2/pages/p-vis')) return { ok: true, status: 200 };
+      return { ok: false, status: 404 };
+    });
+    mockPrepare.mockImplementation((query = '') => {
+      const bound = {
+        execute: vi.fn(async () => {
+          if (query.includes('FROM findings')) return { rows: [fVisible, fSecret] };
+          if (query.includes('FROM decisions')) return { rows: [dVis, dSec] };
+          return { rows: [] };
+        }),
+      };
+      return { bindParams: vi.fn(() => bound), execute: bound.execute };
+    });
+    const checked = (await checkIssueAction({ issueKey: 'PAY-5' })) as {
+      previouslyReported: Array<{ findingId: string }>;
+    };
+    expect(checked.previouslyReported.map((p) => p.findingId)).toEqual(['f-vis']);
   });
 
-  it('indexSpace validates spaceKey and enqueues Confluence pages', async () => {
+  it('indexSpace validates spaceKey, respects watchedSpaces, enqueues Confluence pages, and flags truncation', async () => {
     expect(await indexSpace({ spaceKey: '' })).toEqual({ error: 'Provide a Confluence space key.' });
+
+    mockPrepare.mockImplementation((query = '') => {
+      const bound = {
+        execute: vi.fn(async () =>
+          query.includes('FROM settings')
+            ? {
+                rows: [
+                  {
+                    id: 'default',
+                    watched_spaces: 'ENG',
+                    min_finding_confidence: 0.7,
+                    min_decision_confidence: 0.5,
+                    comment_mode: 'comment',
+                    extract_model: 'claude-haiku-5-5',
+                    check_model: 'claude-sonnet-5-5',
+                    updated_at: '2026-12-16 00:00:00',
+                  },
+                ],
+              }
+            : { rows: [] },
+        ),
+      };
+      return { bindParams: vi.fn(() => bound), execute: bound.execute };
+    });
+
+    const skippedUnwatched = await indexSpace({ spaceKey: 'HR' });
+    expect(skippedUnwatched).toMatchObject({ spaceKey: 'HR', queuedPages: 0, skipped: true });
+    expect(queuePushes).toHaveLength(0);
 
     mockRequestConfluence
       .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ results: [{ id: 'sp-1' }] }) })
@@ -150,30 +224,109 @@ describe('Rovo and MCP action handlers', () => {
     expect(res).toMatchObject({ spaceKey: 'ENG', queuedPages: 2 });
     expect(queuePushes).toHaveLength(1);
     expect(queuePushes[0]?.events).toHaveLength(2);
+
+    const thousand = Array.from({ length: 1000 }, (_, i) => ({ id: `p-${i}` }));
+    mockRequestConfluence
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ results: [{ id: 'sp-1' }] }) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ results: thousand }) });
+    const truncRes = await indexSpace({ spaceKey: 'ENG' });
+    expect(truncRes).toMatchObject({ spaceKey: 'ENG', queuedPages: 1000, truncated: true });
   });
 
-  it('driftStatus returns stats with health breakdown and safely catches errors', async () => {
-    mockExecuteRaw
-      .mockResolvedValueOnce({ rows: [{ n: 7 }] })
-      .mockResolvedValueOnce({ rows: [{ status: 'active', n: 26 }] })
-      .mockResolvedValueOnce({ rows: [{ status: 'open', verdict: 'conflict', n: 6 }] })
-      .mockResolvedValueOnce({ rows: [{ decision_id: 'd-1', status: 'open', n: 6 }] });
-    mockPrepare.mockImplementation(() => {
-      const bound = { execute: vi.fn(async () => ({ rows: [] })) };
-      return { bindParams: vi.fn(() => bound), execute: bound.execute };
+  it('driftStatus scopes stats to visible spaces/pages, hides restricted watchedSpaces from non-admins, and catches errors', async () => {
+    const dEng = makeDecision({ id: 'd-eng', page_id: 'p-eng', space_key: 'ENG', status: 'active' });
+    const dSec = makeDecision({ id: 'd-sec', page_id: 'p-sec', space_key: 'SEC', status: 'possibly_stale' });
+
+    const mockStatusDb = () => {
+      mockExecuteRaw
+        .mockResolvedValueOnce({ rows: [{ n: 2 }] })
+        .mockResolvedValueOnce({
+          rows: [
+            { status: 'active', n: 1 },
+            { status: 'possibly_stale', n: 1 },
+          ],
+        })
+        .mockResolvedValueOnce({ rows: [{ status: 'open', verdict: 'conflict', n: 2 }] })
+        .mockResolvedValueOnce({
+          rows: [
+            { decision_id: 'd-eng', status: 'open', verdict: 'conflict', n: 1 },
+            { decision_id: 'd-sec', status: 'open', verdict: 'conflict', n: 1 },
+          ],
+        });
+      mockPrepare.mockImplementation((query = '') => {
+        const bound = {
+          execute: vi.fn(async () => {
+            if (query.includes('FROM decisions')) return { rows: [dEng, dSec] };
+            if (query.includes('FROM pages')) {
+              return {
+                rows: [
+                  { page_id: 'p-eng', space_key: 'ENG' },
+                  { page_id: 'p-sec', space_key: 'SEC' },
+                ],
+              };
+            }
+            if (query.includes('FROM settings')) {
+              return {
+                rows: [
+                  {
+                    id: 'default',
+                    watched_spaces: 'ENG,SEC',
+                    min_finding_confidence: 0.7,
+                    min_decision_confidence: 0.5,
+                    comment_mode: 'comment',
+                    extract_model: 'claude-haiku-5-5',
+                    check_model: 'claude-sonnet-5-5',
+                    updated_at: '2026-12-16 00:00:00',
+                  },
+                ],
+              };
+            }
+            return { rows: [] };
+          }),
+        };
+        return { bindParams: vi.fn(() => bound), execute: bound.execute };
+      });
+    };
+
+    mockRequestConfluence.mockImplementation(async (url: string) => {
+      if (url.includes('/wiki/api/v2/spaces')) {
+        return { ok: true, status: 200, json: async () => ({ results: [{ id: 'sp-1', key: 'ENG', name: 'ENG' }] }) };
+      }
+      if (url.includes('/wiki/api/v2/pages/p-eng')) return { ok: true, status: 200 };
+      return { ok: false, status: 404 };
     });
+    mockRequestJira.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ permissions: { ADMINISTER: { havePermission: false } } }),
+    });
+    mockStatusDb();
 
     expect(await driftStatus()).toMatchObject({
-      pages: 7,
-      decisions: 26,
-      openFindings: 6,
+      pages: 1,
+      decisions: 1,
+      openFindings: 1,
       health: {
-        activeDecisions: 26,
+        activeDecisions: 1,
         staleDecisions: 0,
-        openConflicts: 6,
+        openConflicts: 1,
         commentMode: 'comment',
+        watchedSpaces: ['ENG'],
       },
     });
+
+    mockRequestJira.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ permissions: { ADMINISTER: { havePermission: true } } }),
+    });
+    mockStatusDb();
+    expect(await driftStatus({ detail: true })).toMatchObject({
+      health: { watchedSpaces: ['ENG', 'SEC'] },
+    });
+
+    mockStatusDb();
+    expect(await driftStatus({ detail: false })).toEqual({ pages: 1, decisions: 1, openFindings: 1 });
 
     mockExecuteRaw.mockRejectedValueOnce(new Error('DB offline'));
     expect(await driftStatus()).toEqual({ error: 'DB offline' });
@@ -181,7 +334,7 @@ describe('Rovo and MCP action handlers', () => {
 
   it('dismissFinding checks Jira issue visibility, updates status, and writes an audit row', async () => {
     const boundCalls: unknown[][] = [];
-    mockRequestJira.mockResolvedValueOnce({
+    mockRequestJira.mockResolvedValue({
       ok: true,
       status: 200,
       json: async () => ({ key: 'PAY-1', fields: { summary: 'Test' } }),
@@ -204,6 +357,9 @@ describe('Rovo and MCP action handlers', () => {
         execute: bound.execute,
       };
     });
+
+    const invalidRes = await dismissFinding({ findingId: 'f-1', resolution: 'bogus' }, { accountId: 'u-42' });
+    expect(invalidRes).toEqual({ error: 'Resolution must be "dismissed" or "resolved".' });
 
     const res = await dismissFinding(
       { findingId: 'f-1', resolution: 'resolved' },
@@ -286,7 +442,29 @@ describe('Rovo and MCP action handlers', () => {
       if (url.includes('/wiki/api/v2/pages/p-1')) return { ok: true, status: 200 };
       return { ok: false, status: 404 };
     });
-    mockRequestJira.mockResolvedValueOnce({ ok: false, status: 404 });
+    mockRequestJira.mockImplementation(async (url: string) => {
+      if (url.includes('/rest/api/3/issue/PAY-1')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            key: 'PAY-1',
+            fields: {
+              summary: 'Allowed',
+              description: null,
+              issuetype: { name: 'Task' },
+              status: { name: 'To Do' },
+              labels: [],
+            },
+          }),
+        };
+      }
+      return { ok: false, status: 404 };
+    });
+    mockRequestBitbucket.mockImplementation(async (url: string) => {
+      if (url.includes('/repositories/ws/lumen-payments/pullrequests/7')) return { ok: true, status: 200 };
+      return { ok: false, status: 403 };
+    });
     mockPrepare.mockImplementation((query = '') => {
       const bound = {
         execute: vi.fn(async () => {
@@ -303,7 +481,22 @@ describe('Rovo and MCP action handlers', () => {
                   confidence: 0.9,
                   explanation: 'Direct HTTP call',
                   suggestion: 'Use Kafka',
-                  context: JSON.stringify({ prUrl: 'https://bb/7', files: ['services/billing/client.ts'] }),
+                  context: JSON.stringify({
+                    prUrl: 'https://bb/7',
+                    files: ['services/billing/client.ts'],
+                    jiraKeys: ['PAY-1', 'SEC-99'],
+                  }),
+                },
+                {
+                  id: 'f-pr-secret',
+                  target_type: 'bitbucket-pr',
+                  target_id: 'ws/secret-repo#9',
+                  decision_id: 'd-billing',
+                  verdict: 'conflict',
+                  confidence: 0.9,
+                  explanation: 'Secret PR detail',
+                  suggestion: '',
+                  context: JSON.stringify({ prUrl: 'https://bb/secret/9' }),
                 },
                 {
                   id: 'f-sec',
@@ -327,10 +520,11 @@ describe('Rovo and MCP action handlers', () => {
 
     const res = (await getContext({ target: 'services/billing/client.ts SEC-99' })) as {
       decisions: Array<{ id: string }>;
-      openFindings: Array<{ findingId: string }>;
+      openFindings: Array<{ findingId: string; jiraKeys?: string[] }>;
     };
     expect(res.decisions[0]?.id).toBe('d-billing');
     expect(res.openFindings.map((f) => f.findingId)).toEqual(['f-pr']);
+    expect(res.openFindings[0]?.jiraKeys).toEqual(['PAY-1']);
   });
 
   it('decisionBridge webtrigger enforces HMAC auth, blocks replays, and syncs valid payloads', async () => {
@@ -401,6 +595,9 @@ describe('Rovo and MCP action handlers', () => {
         headers: { 'x-drift-signature': signHmacPayload('bridge-secret', ts, badBody), 'x-drift-timestamp': ts },
       });
       expect(badRes).toEqual({ outputKey: 'bad-request' });
+
+      const oversized = await decisionBridge({ body: 'x'.repeat(513 * 1024), headers: {} });
+      expect(oversized).toEqual({ outputKey: 'bad-request' });
     } finally {
       process.env.DRIFT_BRIDGE_SECRET = prev;
     }

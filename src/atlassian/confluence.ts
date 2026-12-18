@@ -45,13 +45,15 @@ export async function getPage(pageId: string): Promise<ConfluencePage | undefine
   }>(res, `page ${pageId}`);
   if (p.status !== 'current') return undefined;
   const base = p._links?.base ?? '';
+  const webui = p._links?.webui ?? '';
+  const url = base && webui ? `${base.replace(/\/$/, '')}${webui.startsWith('/') ? '' : '/'}${webui}` : webui;
   return {
     id: p.id,
     title: p.title,
     spaceKey: await spaceKeyFor(p.spaceId),
     version: p.version.number,
     ownerId: p.ownerId ?? p.authorId ?? '',
-    url: `${base}${p._links?.webui ?? ''}`,
+    url,
     storage: p.body?.storage?.value ?? '',
   };
 }
@@ -206,6 +208,45 @@ export async function filterAccessiblePageIdsAsUser(pageIds: string[]): Promise<
 }
 
 /**
+ * Batch-check which indexed Confluence page IDs still exist with `status=current` (`asApp()`).
+ * Returns `undefined` if any lookup fails with a non-404 API error so callers never purge on transient outages.
+ */
+export async function findExistingCurrentPageIdsAsApp(pageIds: string[]): Promise<Set<string> | undefined> {
+  const unique = Array.from(new Set(pageIds.filter((id) => id && !id.startsWith('repo:'))));
+  if (unique.length === 0) return new Set();
+
+  const numericIds = unique.filter((id) => /^\d+$/.test(id));
+  const nonNumericIds = unique.filter((id) => !/^\d+$/.test(id));
+  const existing = new Set<string>();
+
+  try {
+    for (let i = 0; i < numericIds.length; i += 50) {
+      const chunk = numericIds.slice(i, i + 50);
+      const params = new URLSearchParams({ status: 'current', limit: '250' });
+      for (const id of chunk) params.append('id', id);
+      const res = await api.asApp().requestConfluence(assumeTrustedRoute(`/wiki/api/v2/pages?${params.toString()}`));
+      if (!res?.ok) return undefined;
+      const data = (await res.json()) as { results?: Array<{ id?: string | number }> };
+      for (const row of data.results ?? []) {
+        if (row.id !== undefined) existing.add(String(row.id));
+      }
+    }
+
+    for (const id of nonNumericIds) {
+      const res = await api.asApp().requestConfluence(route`/wiki/api/v2/pages/${id}`);
+      if (res.status === 404) continue;
+      if (!res.ok) return undefined;
+      const p = (await res.json()) as { status?: string };
+      if (!p.status || p.status === 'current') existing.add(id);
+    }
+
+    return existing;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Update a Confluence page content property used by `confluence:contentBylineItem`
  * (`contentPropertyKey: 'drift-byline'`) so the page byline displays live counts.
  */
@@ -216,12 +257,15 @@ export async function updateBylineProperty(pageId: string, title: string, toolti
     .requestConfluence(route`/wiki/api/v2/pages/${pageId}/properties?key=${key}&limit=1`);
   if (existingRes.status === 404) return;
   const existing = await getJson<{
-    results?: Array<{ id: string; version?: { number?: number } }>;
+    results?: Array<{ id: string; value?: { title?: string; tooltip?: string }; version?: { number?: number } }>;
   }>(existingRes, `get property ${key}`);
   const current = existing.results?.[0];
   const value = { title: title.slice(0, 80), tooltip: (tooltip ?? title).slice(0, 160) };
 
   if (current?.id) {
+    if (current.value?.title === value.title && current.value?.tooltip === value.tooltip) {
+      return;
+    }
     const nextVersion = (current.version?.number ?? 1) + 1;
     const putRes = await api.asApp().requestConfluence(route`/wiki/api/v2/pages/${pageId}/properties/${current.id}`, {
       method: 'PUT',

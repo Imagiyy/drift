@@ -20,6 +20,7 @@ export {
   dismissalCounts,
   insertFinding,
   claimFinding,
+  resolveObsoleteOpenFindings,
   deleteFindingById,
   getFindingById,
   listFindings,
@@ -39,6 +40,7 @@ export {
   deleteAuditById,
   listAudit,
   hasAudit,
+  pruneOldAudits,
   type AuditRow,
   type NewAuditEntry,
 } from './audit';

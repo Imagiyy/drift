@@ -4,9 +4,15 @@ import { briefConsumer } from '../../../src/handlers/consumers/brief';
 import { checkIssueConsumer } from '../../../src/handlers/consumers/checkIssue';
 import { checkPullRequestConsumer } from '../../../src/handlers/consumers/checkPullRequest';
 import { indexPageConsumer } from '../../../src/handlers/consumers/indexPage';
+import { runMigrationsConsumer } from '../../../src/handlers/consumers/migrations';
 import { retryFor } from '../../../src/handlers/consumers/retry';
 import { staleConsumer } from '../../../src/handlers/consumers/stale';
-import { mockRequestBitbucket, mockRequestConfluence, mockRequestJira } from '../../helpers/forgeMocks';
+import {
+  mockMigrationRunner,
+  mockRequestBitbucket,
+  mockRequestConfluence,
+  mockRequestJira,
+} from '../../helpers/forgeMocks';
 
 describe('consumer retry and error handling', () => {
   it('classifies 429 and quota errors as upstream rate limits with 120s backoff', () => {
@@ -57,5 +63,9 @@ describe('consumer retry and error handling', () => {
       body: { kind: 'pr-merged', workspace: 'ws', repoSlug: 'lumen-payments', prId: 7 },
     } as never);
     expect(staleErr).toBeInstanceOf(InvocationError);
+
+    mockMigrationRunner.run.mockRejectedValueOnce(new Error('503 DDL quota exceeded'));
+    const migErr = await runMigrationsConsumer();
+    expect(migErr).toBeInstanceOf(InvocationError);
   });
 });

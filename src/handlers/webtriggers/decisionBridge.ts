@@ -31,9 +31,16 @@ function readHeader(
  * to push Confluence decision snapshots into a Bitbucket install's Forge SQL
  * without opening outbound `permissions.external` egress.
  */
+const MAX_BRIDGE_BODY_BYTES = 512 * 1024;
+
 export async function decisionBridge(req: StaticWebTriggerRequest): Promise<StaticWebTriggerResponse> {
   const secret = process.env.DRIFT_BRIDGE_SECRET ?? '';
   const rawBody = req.body ?? '';
+  const bodyBytes = Buffer.byteLength(rawBody, 'utf8');
+  if (bodyBytes > MAX_BRIDGE_BODY_BYTES) {
+    log.warn('bridge.webhook.too_large', { bytes: bodyBytes });
+    return { outputKey: 'bad-request' };
+  }
   const signatureHeader = readHeader(req.headers, 'x-drift-signature');
   const timestampHeader = readHeader(req.headers, 'x-drift-timestamp');
   const valid = verifyHmacSignature({

@@ -16,8 +16,10 @@ export function parsePullRequestRef(event: PullRequestEvent):
       prId: number;
     }
   | undefined {
-  const workspace = event.workspace?.slug || event.workspace?.uuid || '';
-  const repoSlug = event.repository?.slug || event.repository?.uuid || '';
+  // Prefer canonical Bitbucket UUIDs when present so trigger events and `bitbucket:mergeCheck`
+  // compute identical `target_id` keys even if a mergeCheck payload omits workspace/repo slugs.
+  const workspace = event.workspace?.uuid || event.workspace?.slug || '';
+  const repoSlug = event.repository?.uuid || event.repository?.slug || '';
   const prId = event.pullrequest?.id;
   if (!workspace || !repoSlug || typeof prId !== 'number' || !Number.isInteger(prId) || prId <= 0) {
     return undefined;
@@ -56,9 +58,9 @@ export async function onPullRequestEvent(event: PullRequestEvent): Promise<void>
 
 /** Bitbucket `bitbucket:mergeCheck` handler: fast SQL read, never calls the LLM. */
 export async function mergeCheck(event: MergeCheckEvent): Promise<{ success: boolean; message: string }> {
-  const workspace = event.workspace?.slug || event.workspace?.uuid || '';
-  const repoSlug = event.repository?.slug || event.repository?.uuid || '';
-  const prId = event.pullrequest?.id;
+  const workspace = event.workspace?.uuid || event.workspace?.slug || '';
+  const repoSlug = event.repository?.uuid || event.repository?.slug || '';
+  const prId = event.pullrequest?.id ?? (event as { pullRequest?: { id?: number } }).pullRequest?.id;
   if (!workspace || !repoSlug || typeof prId !== 'number' || prId <= 0) {
     return { success: true, message: 'Drift: skipped merge check (missing PR context).' };
   }

@@ -35,7 +35,7 @@ export interface DashboardMetrics {
   resolvedFindings: number;
   totalFindings: number;
   dismissalRate: number;
-  findingsByDecision: Record<string, { open: number; dismissed: number; resolved: number }>;
+  findingsByDecision: Record<string, { open: number; openConflicts: number; dismissed: number; resolved: number }>;
 }
 
 export async function dashboardMetrics(): Promise<DashboardMetrics> {
@@ -46,8 +46,8 @@ export async function dashboardMetrics(): Promise<DashboardMetrics> {
     sql.executeRaw<{ status: string; verdict: string; n: number }>(
       'SELECT status, verdict, COUNT(*) AS n FROM findings GROUP BY status, verdict',
     ),
-    sql.executeRaw<{ decision_id: string; status: string; n: number }>(
-      'SELECT decision_id, status, COUNT(*) AS n FROM findings GROUP BY decision_id, status',
+    sql.executeRaw<{ decision_id: string; status: string; verdict?: string; n: number }>(
+      'SELECT decision_id, status, verdict, COUNT(*) AS n FROM findings GROUP BY decision_id, status, verdict',
     ),
   ]);
 
@@ -77,13 +77,19 @@ export async function dashboardMetrics(): Promise<DashboardMetrics> {
     }
   }
 
-  const findingsByDecision: Record<string, { open: number; dismissed: number; resolved: number }> = {};
+  const findingsByDecision: Record<
+    string,
+    { open: number; openConflicts: number; dismissed: number; resolved: number }
+  > = {};
   for (const row of fByDec.rows) {
     const n = Number(row.n ?? 0);
-    const cur = findingsByDecision[row.decision_id] ?? { open: 0, dismissed: 0, resolved: 0 };
+    const cur = findingsByDecision[row.decision_id] ?? { open: 0, openConflicts: 0, dismissed: 0, resolved: 0 };
     if (row.status === 'dismissed') cur.dismissed += n;
     else if (row.status === 'resolved') cur.resolved += n;
-    else cur.open += n;
+    else {
+      cur.open += n;
+      if (row.verdict === 'conflict') cur.openConflicts += n;
+    }
     findingsByDecision[row.decision_id] = cur;
   }
 
@@ -105,11 +111,17 @@ export async function dashboardMetrics(): Promise<DashboardMetrics> {
   };
 }
 
-/** Decision ids already reported (or dismissed) for a target, so we never nag twice. */
+/**
+ * Decision ids already reported (or manually dismissed/resolved) for a target, so we
+ * never nag twice. Auto-resolved findings (`resolved_by = 'auto-recheck'`) are excluded
+ * so re-introduced violations can be flagged again.
+ */
 export async function reportedDecisionIds(targetType: string, targetId: string): Promise<Set<string>> {
   await ensureSchema();
   const r = await sql
-    .prepare<{ decision_id: string }>('SELECT decision_id FROM findings WHERE target_type = ? AND target_id = ?')
+    .prepare<{ decision_id: string }>(
+      "SELECT decision_id FROM findings WHERE target_type = ? AND target_id = ? AND NOT (status = 'resolved' AND resolved_by = 'auto-recheck')",
+    )
     .bindParams(targetType, targetId)
     .execute();
   return new Set(r.rows.map((x) => x.decision_id));
@@ -165,6 +177,7 @@ export async function claimFinding(
 ): Promise<{ id: string; claimed: boolean }> {
   await ensureSchema();
   const id = findingIdFor(f.target_type, f.target_id, f.decision_id);
+  const ts = mysqlNow();
   const r = await sql
     .prepare<UpdateQueryResponse>(
       `INSERT IGNORE INTO findings (id, target_type, target_id, decision_id, decision_statement, verdict, explanation, suggestion, confidence, status, resolved_by, context, created_at)
@@ -181,10 +194,51 @@ export async function claimFinding(
       f.suggestion,
       f.confidence,
       f.context ?? null,
-      mysqlNow(),
+      ts,
     )
     .execute();
-  return { id, claimed: (r.rows?.affectedRows ?? 0) > 0 };
+  if ((r.rows?.affectedRows ?? 0) > 0) return { id, claimed: true };
+
+  // Re-open if the prior finding was previously auto-resolved when a violation was temporarily removed.
+  const reopen = await sql
+    .prepare<UpdateQueryResponse>(
+      `UPDATE findings
+       SET decision_statement = ?, verdict = ?, explanation = ?, suggestion = ?, confidence = ?, context = ?, status = 'open', resolved_by = '', created_at = ?
+       WHERE id = ? AND status = 'resolved' AND resolved_by = 'auto-recheck'`,
+    )
+    .bindParams(f.decision_statement, f.verdict, f.explanation, f.suggestion, f.confidence, f.context ?? null, ts, id)
+    .execute();
+  return { id, claimed: (reopen.rows?.affectedRows ?? 0) > 0 };
+}
+
+/**
+ * Resolve previously open findings for a target when a fresh check confirms those
+ * decisions no longer conflict/risk (leaving manually dismissed rows untouched).
+ */
+export async function resolveObsoleteOpenFindings(
+  targetType: TargetType,
+  targetId: string,
+  keepDecisionIds: string[],
+): Promise<number> {
+  await ensureSchema();
+  if (keepDecisionIds.length === 0) {
+    const r = await sql
+      .prepare<UpdateQueryResponse>(
+        "UPDATE findings SET status = 'resolved', resolved_by = 'auto-recheck' WHERE target_type = ? AND target_id = ? AND status = 'open'",
+      )
+      .bindParams(targetType, targetId)
+      .execute();
+    return r.rows?.affectedRows ?? 0;
+  }
+  const unique = Array.from(new Set(keepDecisionIds));
+  const placeholders = unique.map(() => '?').join(', ');
+  const r = await sql
+    .prepare<UpdateQueryResponse>(
+      `UPDATE findings SET status = 'resolved', resolved_by = 'auto-recheck' WHERE target_type = ? AND target_id = ? AND status = 'open' AND decision_id NOT IN (${placeholders})`,
+    )
+    .bindParams(targetType, targetId, ...unique)
+    .execute();
+  return r.rows?.affectedRows ?? 0;
 }
 
 export async function deleteFindingById(id: string): Promise<void> {
@@ -207,14 +261,18 @@ export async function listFindings(targetType: string, targetId: string): Promis
   return r.rows;
 }
 
-export async function listFindingsForDecisions(decisionIds: string[]): Promise<FindingRow[]> {
+export async function listFindingsForDecisions(
+  decisionIds: string[],
+  opts: { includeResolved?: boolean } = {},
+): Promise<FindingRow[]> {
   if (decisionIds.length === 0) return [];
   await ensureSchema();
   const unique = Array.from(new Set(decisionIds)).slice(0, 50);
   const placeholders = unique.map(() => '?').join(', ');
+  const statusFilter = opts.includeResolved ? "status IN ('open', 'resolved')" : "status = 'open'";
   const r = await sql
     .prepare<FindingRow>(
-      `SELECT * FROM findings WHERE decision_id IN (${placeholders}) AND status = 'open' ORDER BY created_at DESC`,
+      `SELECT * FROM findings WHERE decision_id IN (${placeholders}) AND ${statusFilter} ORDER BY created_at DESC`,
     )
     .bindParams(...unique)
     .execute();

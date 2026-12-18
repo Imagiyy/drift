@@ -318,4 +318,71 @@ describe('checkIssue idempotency, hash-skip, and comment modes', () => {
     expect(second).toEqual({ status: 'skipped' });
     expect(commentCount).toBe(1);
   });
+
+  it('auto-resolves obsolete Jira findings on clean re-check and suppresses done-prompts in panel-only mode', async () => {
+    const d1 = makeDecision({ id: 'd-1', statement: 'Billing must never call Ledger directly' });
+    mockRequestJira.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        key: 'PAY-15',
+        fields: {
+          summary: 'Billing emits Kafka events to Ledger',
+          description: 'Clean event-driven implementation for billing.',
+          issuetype: { name: 'Task' },
+          status: { name: 'To Do' },
+          labels: [],
+        },
+      }),
+    });
+
+    const queries: Array<{ query: string; args: unknown[] }> = [];
+    mockExecuteRaw.mockResolvedValue({ rows: [] });
+    mockPrepare.mockImplementation((query = '') => {
+      const bound = {
+        execute: vi.fn(async () => {
+          if (query.includes('FROM settings')) {
+            return {
+              rows: [
+                {
+                  id: 'default',
+                  watched_spaces: '',
+                  min_finding_confidence: 0.7,
+                  min_decision_confidence: 0.5,
+                  comment_mode: 'panel-only',
+                  extract_model: 'claude-haiku-5-5',
+                  check_model: 'claude-sonnet-5-5',
+                  updated_at: '2026-12-16 00:00:00',
+                },
+              ],
+            };
+          }
+          if (query.includes('FROM decisions')) return { rows: [d1] };
+          if (query.includes("resolved_by = 'auto-recheck'")) return { rows: { affectedRows: 1 } };
+          return { rows: [] };
+        }),
+      };
+      return {
+        bindParams: vi.fn((...args: unknown[]) => {
+          queries.push({ query, args });
+          return bound;
+        }),
+        execute: bound.execute,
+      };
+    });
+
+    mockChat.mockResolvedValueOnce({
+      choices: [{ message: { content: JSON.stringify({ findings: [] }) } }],
+      usage: { total_tokens: 40 },
+    });
+
+    const res = await checkIssue('PAY-15', { post: true });
+    expect(res.status).toBe('clean');
+    expect(queries.some((q) => q.query.includes("resolved_by = 'auto-recheck'") && q.args.includes('PAY-15'))).toBe(
+      true,
+    );
+
+    const promptRes = await promptDecisionUpdateOnDone('PAY-15');
+    expect(promptRes).toEqual({ status: 'skipped' });
+  });
 });

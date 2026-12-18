@@ -3,6 +3,7 @@ import * as repo from '../db/repo';
 import type { Decision, DecisionWithSource } from '../types/decision';
 import type { CheckOutcome, EnrichedFinding, Finding } from '../types/finding';
 import type { ChangeKind } from '../types/change';
+import type { Settings } from '../types/settings';
 import { rank } from '../lib/rank';
 import { truncate } from '../lib/text';
 import { completeJson } from '../llm/client';
@@ -66,26 +67,44 @@ export function vetFindings(
 export async function checkChange(
   kind: ChangeKind,
   change: string,
-  opts: { filterForUser?: boolean } = {},
+  opts: {
+    filterForUser?: boolean;
+    decisions?: DecisionWithSource[];
+    dismissals?: Map<string, number>;
+    settings?: Settings;
+    preselectedCandidates?: DecisionWithSource[];
+    totalDecisionsCount?: number;
+  } = {},
 ): Promise<CheckOutcome> {
-  const [rawDecisions, dismissals, settings] = await Promise.all([
-    repo.listDecisions(),
-    repo.dismissalCounts(),
-    getSettings(),
-  ]);
-  const spaceVisible = opts.filterForUser ? await filterByVisibleSpacesForUser(rawDecisions) : rawDecisions;
-  const candidates = opts.filterForUser
-    ? await pickVisibleDecisionsForUser(
-        selectCandidates(
-          change,
-          spaceVisible,
-          dismissals,
-          spaceVisible.length > CONFIG.candidateDecisions ? spaceVisible.length : CONFIG.candidateDecisions,
-        ),
-        CONFIG.candidateDecisions,
-      )
-    : selectCandidates(change, spaceVisible, dismissals);
-  if (candidates.length === 0) return { findings: [], considered: 0, totalDecisions: spaceVisible.length };
+  let settings = opts.settings;
+  let candidates = opts.preselectedCandidates;
+  let totalDecisions = opts.totalDecisionsCount ?? candidates?.length ?? 0;
+
+  if (!candidates) {
+    const [rawDecisions, dismissals, loadedSettings] = await Promise.all([
+      opts.decisions ? Promise.resolve(opts.decisions) : repo.listDecisions(),
+      opts.dismissals ? Promise.resolve(opts.dismissals) : repo.dismissalCounts(),
+      settings ? Promise.resolve(settings) : getSettings(),
+    ]);
+    settings = loadedSettings;
+    const spaceVisible = opts.filterForUser ? await filterByVisibleSpacesForUser(rawDecisions) : rawDecisions;
+    totalDecisions = spaceVisible.length;
+    candidates = opts.filterForUser
+      ? await pickVisibleDecisionsForUser(
+          selectCandidates(
+            change,
+            spaceVisible,
+            dismissals,
+            spaceVisible.length > CONFIG.candidateDecisions ? spaceVisible.length : CONFIG.candidateDecisions,
+          ),
+          CONFIG.candidateDecisions,
+        )
+      : selectCandidates(change, spaceVisible, dismissals);
+  } else if (!settings) {
+    settings = await getSettings();
+  }
+
+  if (candidates.length === 0) return { findings: [], considered: 0, totalDecisions };
 
   const out = CheckResult.parse(
     await completeJson(
@@ -107,7 +126,7 @@ export async function checkChange(
   return {
     findings: vetFindings(out.findings, candidates, settings.minFindingConfidence),
     considered: candidates.length,
-    totalDecisions: spaceVisible.length,
+    totalDecisions,
   };
 }
 

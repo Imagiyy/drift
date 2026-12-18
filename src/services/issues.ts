@@ -30,11 +30,16 @@ export async function checkIssue(
     if (existingHash === textHash) return { status: 'skipped', reason: 'unchanged' };
   }
 
+  const settings = await getSettings();
   const { findings, considered, totalDecisions } = await checkChange('jira-issue', text, {
     filterForUser: asUser ?? false,
+    settings,
   });
   if (findings.length === 0) {
-    if (post) await repo.upsertIssueCheckHash(issue.key, textHash, considered, totalDecisions);
+    if (post) {
+      await repo.resolveObsoleteOpenFindings('jira', issue.key, []);
+      await repo.upsertIssueCheckHash(issue.key, textHash, considered, totalDecisions);
+    }
     return { status: 'clean', considered, totalDecisions };
   }
 
@@ -48,6 +53,11 @@ export async function checkIssue(
     };
   }
 
+  await repo.resolveObsoleteOpenFindings(
+    'jira',
+    issue.key,
+    findings.map((f) => f.decision.id),
+  );
   const already = await repo.reportedDecisionIds('jira', issue.key);
   const fresh = findings.filter((f) => !already.has(f.decision.id));
   const claimed: Array<EnrichedFinding & { findingId: string }> = [];
@@ -66,33 +76,30 @@ export async function checkIssue(
     if (res.claimed) claimed.push({ ...f, findingId: res.id });
   }
 
-  if (claimed.length > 0) {
-    const settings = await getSettings();
-    if (settings.commentMode === 'comment') {
-      try {
-        await addComment(
-          issue.key,
-          buildFindingsComment(
-            claimed.map((f) => ({
-              verdict: f.verdict,
-              decisionStatement: f.decision.statement,
-              explanation: f.explanation,
-              suggestion: f.suggestion,
-              confidence: f.confidence,
-              pageTitle: f.decision.page_title,
-              pageUrl: f.decision.page_url,
-              sourceQuote: f.decision.source_quote,
-              findingId: f.findingId,
-            })),
-          ),
-        );
-      } catch (e) {
-        // Release claimed rows so a retry can re-claim and post the comment cleanly.
-        for (const f of claimed) {
-          await repo.deleteFindingById(f.findingId);
-        }
-        throw e;
+  if (claimed.length > 0 && settings.commentMode === 'comment') {
+    try {
+      await addComment(
+        issue.key,
+        buildFindingsComment(
+          claimed.map((f) => ({
+            verdict: f.verdict,
+            decisionStatement: f.decision.statement,
+            explanation: f.explanation,
+            suggestion: f.suggestion,
+            confidence: f.confidence,
+            pageTitle: f.decision.page_title,
+            pageUrl: f.decision.page_url,
+            sourceQuote: f.decision.source_quote,
+            findingId: f.findingId,
+          })),
+        ),
+      );
+    } catch (e) {
+      // Release claimed rows so a retry can re-claim and post the comment cleanly.
+      for (const f of claimed) {
+        await repo.deleteFindingById(f.findingId);
       }
+      throw e;
     }
   }
 
@@ -108,6 +115,9 @@ export async function checkIssue(
 export async function promptDecisionUpdateOnDone(
   issueKey: string,
 ): Promise<{ status: 'prompted' | 'skipped'; count?: number }> {
+  const settings = await getSettings();
+  if (settings.commentMode !== 'comment') return { status: 'skipped' };
+
   const existingFindings = await repo.listFindings('jira', issueKey);
   const openConflicts = existingFindings.filter((f) => f.status === 'open' && f.verdict === 'conflict');
   if (openConflicts.length === 0) return { status: 'skipped' };

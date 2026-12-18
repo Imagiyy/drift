@@ -31,7 +31,11 @@ export const dismissFinding = (payload: ActionPayload, context?: ActionContext) 
     const allowed = await canAccessFindingTarget(existing.target_type, existing.target_id);
     if (!allowed) return { error: `No finding with id ${id}.` };
 
-    const status = str(payload.resolution) === 'resolved' ? 'resolved' : 'dismissed';
+    const rawResolution = str(payload.resolution, 32).toLowerCase();
+    if (rawResolution && rawResolution !== 'dismissed' && rawResolution !== 'resolved') {
+      return { error: 'Resolution must be "dismissed" or "resolved".' };
+    }
+    const status = rawResolution === 'resolved' ? 'resolved' : 'dismissed';
     const who = context?.principal?.accountId ?? context?.accountId ?? 'unknown';
     const ok = await repo.setFindingStatus(id, status, who);
     if (!ok) return { error: `No finding with id ${id}.` };

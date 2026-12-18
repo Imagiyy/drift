@@ -44,25 +44,29 @@ describe('ownership service (Teamwork Graph + REST fallback)', () => {
       status: 200,
       json: async () => ({ accountId: 'acc-1', displayName: 'Priya Nair' }),
     });
-    mockRequestTeamworkGraph.mockResolvedValueOnce({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        data: {
-          cypherQuery: {
-            edges: [
-              {
-                node: {
-                  columns: [{ value: { id: 'team-plat', displayName: 'Platform Engineering' } }],
+    let twgQuery = '';
+    mockRequestTeamworkGraph.mockImplementationOnce(async (query: string) => {
+      twgQuery = query;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: {
+            atlassianUserInTeams: {
+              edges: [
+                {
+                  node: { id: 'team-plat', displayName: 'Platform Engineering' },
                 },
-              },
-            ],
+              ],
+            },
           },
-        },
-      }),
+        }),
+      };
     });
 
     const own = await resolvePageOwnership('p-1', { useTwg: true });
+    expect(twgQuery).toContain('atlassianUserInTeams');
+    expect(twgQuery).not.toContain('cypherQuery');
     expect(own).toEqual({
       pageId: 'p-1',
       owner: { accountId: 'acc-1', displayName: 'Priya Nair' },
@@ -71,6 +75,32 @@ describe('ownership service (Teamwork Graph + REST fallback)', () => {
     });
     expect(queries.some((q) => q.query.includes('UPDATE pages SET team_id'))).toBe(true);
     expect(queries.some((q) => q.query.includes('INSERT INTO links'))).toBe(true);
+  });
+
+  it('reuses request-scoped userCache across multiple pages with the same owner', async () => {
+    mockPrepare.mockImplementation((query = '') => {
+      const bound = {
+        execute: vi.fn(async () => {
+          if (query.includes('FROM pages')) {
+            return {
+              rows: [{ page_id: 'p-a', owner_account_id: 'acc-shared', team_id: '', owner_team_name: '' }],
+            };
+          }
+          return { rows: [] };
+        }),
+      };
+      return { bindParams: vi.fn(() => bound), execute: bound.execute };
+    });
+    mockRequestJira.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ accountId: 'acc-shared', displayName: 'Shared Owner' }),
+    });
+
+    const userCache = new Map();
+    await resolvePageOwnership('p-a', { useTwg: false, userCache });
+    await resolvePageOwnership('p-a', { useTwg: false, userCache });
+    expect(mockRequestJira).toHaveBeenCalledTimes(1);
   });
 
   it('falls back gracefully to REST owner when Teamwork Graph fails or runs headless', async () => {

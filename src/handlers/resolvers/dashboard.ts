@@ -1,11 +1,16 @@
 import Resolver from '@forge/resolver';
-import { type ConfluenceSpaceSummary, listSpacePageIds, listSpacesWithStatus } from '../../atlassian/confluence';
+import {
+  type ConfluenceSpaceSummary,
+  filterAccessiblePageIdsAsUser,
+  listSpacePageIds,
+  listSpacesWithStatus,
+} from '../../atlassian/confluence';
 import { getUserProfile } from '../../atlassian/users';
 import * as repo from '../../db/repo';
 import type { DashboardMetrics } from '../../db/repo';
 import { errMessage, log } from '../../lib/log';
 import { getSettings } from '../../services/settings';
-import { filterVisibleDecisionsForUser } from '../../services/visibility';
+import { isRepoDecision } from '../../services/visibility';
 import type { DecisionStatus } from '../../types/decision';
 import { enqueuePages } from '../triggers/confluence';
 
@@ -38,34 +43,81 @@ export interface DashboardData {
 }
 
 export async function getDashboardDataForUser(): Promise<DashboardData> {
-  const [metrics, rawDecisions, spaceResult, settings] = await Promise.all([
+  const [metrics, rawDecisions, rawPages, spaceResult, settings] = await Promise.all([
     repo.dashboardMetrics(),
     repo.listDecisions(500, true),
-    listSpacesWithStatus(true, 100),
+    repo.listPages(2000),
+    listSpacesWithStatus(true),
     getSettings(),
   ]);
 
   const visibleSpaces = spaceResult.spaces;
   const visibleSpaceKeys = spaceResult.available ? new Set(visibleSpaces.map((s) => s.key)) : new Set<string>();
-  const filteredDecisions = await filterVisibleDecisionsForUser(rawDecisions, {
-    allowRepo: true,
-    visibleSpaceKeys,
-  });
+  const spaceVisiblePages = rawPages.filter(
+    (p) => isRepoDecision(p) || (Boolean(p.space_key) && visibleSpaceKeys.has(p.space_key)),
+  );
+  const spaceVisibleDecisions = rawDecisions.filter(
+    (d) => isRepoDecision(d) || Boolean(d.space_key && visibleSpaceKeys.has(d.space_key)),
+  );
+
+  const confluencePageIds = Array.from(
+    new Set([
+      ...spaceVisiblePages.filter((p) => !isRepoDecision(p)).map((p) => p.page_id),
+      ...spaceVisibleDecisions.filter((d) => !isRepoDecision(d)).map((d) => d.page_id),
+    ]),
+  );
+  const accessiblePageIds =
+    confluencePageIds.length > 0 ? await filterAccessiblePageIdsAsUser(confluencePageIds) : new Set<string>();
+
+  const visiblePages = spaceVisiblePages.filter((p) => isRepoDecision(p) || accessiblePageIds.has(p.page_id));
+  const filteredDecisions = spaceVisibleDecisions.filter((d) => isRepoDecision(d) || accessiblePageIds.has(d.page_id));
 
   const ownerNames = new Map<string, string | undefined>();
-  const uniqueOwners = Array.from(new Set(filteredDecisions.map((d) => d.owner_account_id).filter(Boolean))).slice(
-    0,
-    40,
-  );
-  await Promise.all(
-    uniqueOwners.map(async (accountId) => {
-      const profile = await getUserProfile(accountId);
-      ownerNames.set(accountId, profile?.displayName);
-    }),
-  );
+  const uniqueOwners = Array.from(new Set(filteredDecisions.map((d) => d.owner_account_id).filter(Boolean)));
+  for (let i = 0; i < uniqueOwners.length; i += 10) {
+    await Promise.all(
+      uniqueOwners.slice(i, i + 10).map(async (accountId) => {
+        const profile = await getUserProfile(accountId);
+        ownerNames.set(accountId, profile?.displayName);
+      }),
+    );
+  }
+
+  let activeDecisions = 0;
+  let staleDecisions = 0;
+  let supersededDecisions = 0;
+  let openFindings = 0;
+  let openConflicts = 0;
+  let dismissedFindings = 0;
+  let resolvedFindings = 0;
+  const visibleFindingsByDecision: DashboardMetrics['findingsByDecision'] = {};
 
   const decisions: DashboardDecisionRow[] = filteredDecisions.map((d) => {
-    const counts = metrics.findingsByDecision[d.id] ?? { open: 0, dismissed: 0, resolved: 0 };
+    const counts = metrics.findingsByDecision[d.id] ?? {
+      open: 0,
+      openConflicts: 0,
+      dismissed: 0,
+      resolved: 0,
+    };
+    const openConflictsCount = counts.openConflicts ?? 0;
+
+    if (d.status === 'possibly_stale') staleDecisions++;
+    else if (d.status === 'superseded') supersededDecisions++;
+    else activeDecisions++;
+
+    openFindings += counts.open;
+    openConflicts += openConflictsCount;
+    dismissedFindings += counts.dismissed;
+    resolvedFindings += counts.resolved;
+    if (metrics.findingsByDecision[d.id]) {
+      visibleFindingsByDecision[d.id] = {
+        open: counts.open,
+        openConflicts: openConflictsCount,
+        dismissed: counts.dismissed,
+        resolved: counts.resolved,
+      };
+    }
+
     return {
       id: d.id,
       statement: d.statement,
@@ -88,8 +140,25 @@ export async function getDashboardDataForUser(): Promise<DashboardData> {
     };
   });
 
+  const totalFindings = openFindings + dismissedFindings + resolvedFindings;
+  const dismissalRate = totalFindings > 0 ? Number((dismissedFindings / totalFindings).toFixed(3)) : 0;
+  const visiblePageCount = Math.max(visiblePages.length, new Set(filteredDecisions.map((d) => d.page_id)).size);
+  const scopedMetrics: DashboardMetrics = {
+    pages: visiblePageCount,
+    activeDecisions,
+    staleDecisions,
+    supersededDecisions,
+    openFindings,
+    openConflicts,
+    dismissedFindings,
+    resolvedFindings,
+    totalFindings,
+    dismissalRate,
+    findingsByDecision: visibleFindingsByDecision,
+  };
+
   return {
-    metrics,
+    metrics: scopedMetrics,
     decisions,
     spaces: visibleSpaces,
     watchedSpaces: settings.watchedSpaces,

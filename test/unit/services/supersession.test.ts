@@ -40,11 +40,9 @@ describe('detectAndMarkSupersessions', () => {
     });
 
     const boundCalls: unknown[][] = [];
-    let callCount = 0;
-    mockPrepare.mockImplementation(() => {
-      const idx = callCount++;
+    mockPrepare.mockImplementation((query = '') => {
       const bound = {
-        execute: vi.fn(async () => (idx === 0 ? { rows: [older, samePage] } : { rows: [] })),
+        execute: vi.fn(async () => (query.includes('FROM decisions') ? { rows: [older, samePage] } : { rows: [] })),
       };
       return {
         bindParams: vi.fn((...args: unknown[]) => {

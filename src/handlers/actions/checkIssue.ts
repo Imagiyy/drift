@@ -1,6 +1,7 @@
 import * as repo from '../../db/repo';
 import { findingView } from '../../services/checker';
 import { checkIssue } from '../../services/issues';
+import { filterVisibleDecisionsForUser } from '../../services/visibility';
 import type { ActionPayload } from '../../types/events';
 import { safely, str } from './shared';
 
@@ -14,6 +15,16 @@ export const checkIssueAction = (payload: ActionPayload) =>
     ]);
     if (outcome.status === 'skipped' && outcome.reason === 'issue not found') {
       return { issueKey, status: outcome.status, reason: outcome.reason, findings: [], previouslyReported: [] };
+    }
+    let visibleExisting = existing;
+    if (existing.length > 0) {
+      const citedIds = new Set(existing.map((f) => f.decision_id));
+      const allDecisions = await repo.listDecisions(2000, true);
+      const citedDecisions = allDecisions.filter((d) => citedIds.has(d.id));
+      const visibleDecisions =
+        citedDecisions.length > 0 ? await filterVisibleDecisionsForUser(citedDecisions, { allowRepo: true }) : [];
+      const visibleDecisionIds = new Set(visibleDecisions.map((d) => d.id));
+      visibleExisting = existing.filter((f) => visibleDecisionIds.has(f.decision_id));
     }
     const coverageNote =
       outcome.status !== 'skipped' && outcome.totalDecisions > 0 && outcome.considered < outcome.totalDecisions
@@ -30,7 +41,7 @@ export const checkIssueAction = (payload: ActionPayload) =>
         : {}),
       ...(coverageNote ? { coverageNote } : {}),
       findings: outcome.status === 'flagged' ? outcome.findings.map((f) => findingView(f)) : [],
-      previouslyReported: existing.map((f) => ({
+      previouslyReported: visibleExisting.map((f) => ({
         findingId: f.id,
         status: f.status,
         verdict: f.verdict,

@@ -9,6 +9,7 @@ import { reduceDiff } from '../lib/diff';
 import { extractJiraKeys } from '../lib/keys';
 import { errMessage, log } from '../lib/log';
 import { truncate } from '../lib/text';
+import { mysqlNow } from '../lib/time';
 import { completeJson } from '../llm/client';
 import { STALE_SYSTEM, staleUser } from '../llm/prompts';
 import { parseEach, StaleCheckResult, StaleDecisionMatch } from '../llm/schemas';
@@ -66,8 +67,8 @@ async function resolveStaleTaskProjectKey(
   const fromRef = refKeys[0]?.split('-')[0];
   if (fromRef) return fromRef;
 
-  // Prefer Jira projects already associated with this decision's open/resolved findings.
-  const relatedFindings = await repo.listFindingsForDecisions([decision.id]);
+  // Prefer Jira projects already associated with this decision's open or human-resolved findings.
+  const relatedFindings = await repo.listFindingsForDecisions([decision.id], { includeResolved: true });
   const jiraFinding = relatedFindings.find((f) => f.target_type === 'jira');
   const fromFinding = jiraFinding ? extractJiraKeys([jiraFinding.target_id])[0]?.split('-')[0] : undefined;
   if (fromFinding) return fromFinding;
@@ -79,12 +80,15 @@ async function resolveStaleTaskProjectKey(
   return projects[0]?.key;
 }
 
-/** Create one deduplicated Jira follow-up task assigned to the page owner per stale decision. */
+/** Create one deduplicated Jira follow-up task assigned to the page owner per staleness episode. */
 export async function ensureStaleDecisionTask(
   decision: DecisionWithSource,
   opts: { triggerRef: string; triggerUrl?: string; projectKey?: string },
 ): Promise<{ status: 'created' | 'skipped'; issueKey?: string }> {
-  const claimId = createHash('sha256').update(`stale-task\0${decision.id}`).digest('hex').slice(0, 32);
+  const claimId = createHash('sha256')
+    .update(`stale-task\0${decision.id}\0${decision.stale_since ?? ''}`)
+    .digest('hex')
+    .slice(0, 32);
   const claimed = await repo.claimAudit({
     id: claimId,
     actorAccountId: 'drift-system',
@@ -139,7 +143,9 @@ export async function evaluateStalenessForIssue(
 ): Promise<{ status: 'skipped' | 'clean' | 'marked'; count: number }> {
   const findings = await repo.listFindings('jira', issueKey);
   const conflicts = findings.filter(
-    (f) => f.verdict === 'conflict' && (f.status === 'resolved' || f.status === 'open'),
+    (f) =>
+      f.verdict === 'conflict' &&
+      (f.status === 'open' || (f.status === 'resolved' && f.resolved_by !== 'auto-recheck')),
   );
   if (conflicts.length === 0) return { status: 'skipped', count: 0 };
 
@@ -177,11 +183,18 @@ export async function evaluateStalenessForIssue(
   const staleHits = vetStaleMatches(raw.results, candidates);
   if (staleHits.length === 0) return { status: 'clean', count: 0 };
 
-  await repo.markDecisionsStale(staleHits.map((h) => ({ decisionId: h.decision.id, reason: h.reason })));
+  const staleSince = mysqlNow();
+  await repo.markDecisionsStale(
+    staleHits.map((h) => ({ decisionId: h.decision.id, reason: h.reason })),
+    staleSince,
+  );
   const pageIds = new Set<string>();
   for (const hit of staleHits) {
     pageIds.add(hit.decision.page_id);
-    await ensureStaleDecisionTask({ ...hit.decision, stale_reason: hit.reason }, { triggerRef: issueKey });
+    await ensureStaleDecisionTask(
+      { ...hit.decision, stale_reason: hit.reason, stale_since: staleSince },
+      { triggerRef: issueKey },
+    );
   }
   for (const pageId of pageIds) await syncPageByline(pageId);
 

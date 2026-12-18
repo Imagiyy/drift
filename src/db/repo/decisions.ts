@@ -161,17 +161,19 @@ export async function listPageDecisions(pageId: string, includeSuperseded = true
   return r.rows;
 }
 
-export async function markDecisionsStale(updates: Array<{ decisionId: string; reason: string }>): Promise<number> {
+export async function markDecisionsStale(
+  updates: Array<{ decisionId: string; reason: string }>,
+  staleSince = mysqlNow(),
+): Promise<number> {
   if (updates.length === 0) return 0;
   await ensureSchema();
-  const now = mysqlNow();
   let updated = 0;
   for (const u of updates) {
     const r = await sql
       .prepare(
         "UPDATE decisions SET status = 'possibly_stale', stale_reason = ?, stale_since = ? WHERE id = ? AND status != 'superseded'",
       )
-      .bindParams(u.reason.slice(0, 1000), now, u.decisionId)
+      .bindParams(u.reason.slice(0, 1000), staleSince, u.decisionId)
       .execute();
     if ((r.rows as { affectedRows?: number } | undefined)?.affectedRows) updated++;
   }

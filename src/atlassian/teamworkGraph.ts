@@ -2,19 +2,13 @@ import api from '@forge/api';
 import { errMessage, log } from '../lib/log';
 import type { Team } from '../types/graph';
 
-interface TwgCypherResponse {
+interface TwgUserTeamsResponse {
   data?: {
-    cypherQuery?: {
+    atlassianUserInTeams?: {
       edges?: Array<{
         node?: {
-          columns?: Array<{
-            value?: {
-              id?: string;
-              displayName?: string;
-              title?: string;
-              url?: string;
-            };
-          }>;
+          id?: string;
+          displayName?: string;
         };
       }>;
     };
@@ -23,19 +17,13 @@ interface TwgCypherResponse {
 }
 
 const USER_TEAMS_QUERY = `
-  query UserTeamsQuery($cypherQuery: String!, $params: CypherRequestParams) {
-    cypherQuery(query: $cypherQuery, params: $params) {
+  query UserTeamsQuery($userId: ID!) {
+    atlassianUserInTeams(userId: $userId, first: 20) {
       edges {
         node {
-          columns {
-            value {
-              ... on CypherQueryResultNode {
-                id
-                ... on AtlassianTeam {
-                  displayName
-                }
-              }
-            }
+          ... on AtlassianTeam {
+            id
+            displayName
           }
         }
       }
@@ -44,33 +32,31 @@ const USER_TEAMS_QUERY = `
 `;
 
 /**
- * Query Atlassian Teamwork Graph (`asUser`) for teams the account belongs to.
- * Returns `[]` safely when called outside a user context, missing admin consent,
- * or if the Teamwork Graph API is unavailable on the tenant.
+ * Query Atlassian Teamwork Graph (`asUser`) via the curated `atlassianUserInTeams`
+ * GraphQL query. Returns `[]` safely when called outside a user context, missing admin
+ * consent, or if the Teamwork Graph API is unavailable on the tenant.
  */
 export async function queryUserTeamsViaTwg(accountId: string): Promise<Team[]> {
   if (!accountId.trim()) return [];
   try {
     const res = await api.asUser().requestTeamworkGraph(USER_TEAMS_QUERY, {
-      cypherQuery:
-        'MATCH (u:AtlassianUser {ari: $ari})-[:atlassian_user_is_in_atlassian_team]->(t:AtlassianTeam) RETURN t',
-      params: { ari: `ari:cloud:identity::user/${accountId.trim()}` },
+      userId: `ari:cloud:identity::user/${accountId.trim()}`,
     });
     if (!res.ok) {
       log.warn('twg.teams.http_error', { status: res.status });
       return [];
     }
-    const json = (await res.json()) as TwgCypherResponse;
+    const json = (await res.json()) as TwgUserTeamsResponse;
     if (json.errors?.length) {
       log.warn('twg.teams.graphql_error', { count: json.errors.length });
       return [];
     }
 
     const teams: Team[] = [];
-    for (const edge of json.data?.cypherQuery?.edges ?? []) {
-      const val = edge.node?.columns?.[0]?.value;
-      if (val?.id && val.displayName) {
-        teams.push({ id: val.id, name: val.displayName });
+    for (const edge of json.data?.atlassianUserInTeams?.edges ?? []) {
+      const node = edge.node;
+      if (node?.id && node.displayName) {
+        teams.push({ id: node.id, name: node.displayName });
       }
     }
     return teams;

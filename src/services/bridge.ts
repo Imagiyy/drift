@@ -5,6 +5,7 @@ import { errMessage, log } from '../lib/log';
 import { hash } from '../lib/text';
 import type { DecisionWithSource } from '../types/decision';
 import { indexDocument } from './indexer';
+import { getSettings } from './settings';
 
 const MAX_REPO_ADR_FILES = 20;
 const ADR_DIRS: AdrDirName[] = ['decisions', 'adr'];
@@ -27,6 +28,7 @@ export async function indexRepoAdrs(opts: {
   let indexed = 0;
   let unchanged = 0;
   let budget = MAX_REPO_ADR_FILES;
+  const settings = await getSettings();
 
   for (const dir of ADR_DIRS) {
     if (budget <= 0) break;
@@ -51,6 +53,7 @@ export async function indexRepoAdrs(opts: {
         chunkInput: markdown,
         sourceKind: 'repo',
         detectSupersession: false,
+        settings,
       });
       if (outcome.status === 'unchanged') unchanged++;
       else indexed++;
@@ -106,18 +109,24 @@ export const BridgeSyncPayload = z.object({
         spaceKey: z.string().max(255).default(''),
         version: z.number().int().nonnegative().default(1),
         contentHash: z.string().max(16).optional(),
-        url: z.string().max(1024).default(''),
+        url: z
+          .string()
+          .max(1024)
+          .refine((u) => !u || /^https?:\/\//i.test(u), 'URL must use http(s)')
+          .default(''),
         ownerAccountId: z.string().max(128).default(''),
-        decisions: z.array(
-          z.object({
-            statement: z.string().min(5).max(500),
-            rationale: z.string().max(1000).default(''),
-            scope: z.string().max(255).default(''),
-            tags: z.array(z.string()).default([]),
-            source_quote: z.string().min(5).max(1500),
-            confidence: z.number().min(0).max(1),
-          }),
-        ),
+        decisions: z
+          .array(
+            z.object({
+              statement: z.string().min(5).max(500),
+              rationale: z.string().max(1000).default(''),
+              scope: z.string().max(255).default(''),
+              tags: z.array(z.string().max(40)).max(15).default([]),
+              source_quote: z.string().min(5).max(1500),
+              confidence: z.number().min(0).max(1),
+            }),
+          )
+          .max(50),
       }),
     )
     .max(100),

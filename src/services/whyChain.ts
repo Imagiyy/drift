@@ -1,3 +1,4 @@
+import { canViewPullRequestAsUser } from '../atlassian/bitbucket';
 import { getIssue, getIssueRemoteLinks } from '../atlassian/jira';
 import * as repo from '../db/repo';
 import { extractJiraKeys } from '../lib/keys';
@@ -56,6 +57,18 @@ export async function buildWhyChain(rawTarget: string, opts: { asUser?: boolean 
   let matchedDecisions: DecisionWithSource[] = [];
   let decisionLimit: number;
 
+  const prViewCache = new Map<string, boolean>();
+  const canViewPrRef = async (prTarget: string): Promise<boolean> => {
+    if (!useUser) return true;
+    const cached = prViewCache.get(prTarget);
+    if (cached !== undefined) return cached;
+    const m = /^([^/\s]+)\/([^#\s]+)#(\d+)$/.exec(prTarget);
+    const prId = m ? Number(m[3]) : NaN;
+    const ok = m && Number.isInteger(prId) && prId > 0 ? await canViewPullRequestAsUser(m[1]!, m[2]!, prId) : false;
+    prViewCache.set(prTarget, ok);
+    return ok;
+  };
+
   if (primaryJiraKey) {
     const issue = await getIssue(primaryJiraKey, useUser);
     if (!issue) {
@@ -95,9 +108,11 @@ export async function buildWhyChain(rawTarget: string, opts: { asUser?: boolean 
       if (dec) fromFindings.push(dec);
       const ctx = parseContext(f.context);
       if (ctx?.repo && ctx.prId) {
+        const prTarget = `${ctx.repo}#${ctx.prId}`;
+        if (!(await canViewPrRef(prTarget))) continue;
         const prRef: EntityRef = {
           kind: 'pr',
-          id: `${ctx.repo}#${ctx.prId}`,
+          id: prTarget,
           title: ctx.prTitle ?? `PR #${ctx.prId}`,
           url: ctx.prUrl,
         };
@@ -119,6 +134,15 @@ export async function buildWhyChain(rawTarget: string, opts: { asUser?: boolean 
       );
     }
   } else if (/^[^/\s]+\/[^#\s]+#\d+$/.test(target)) {
+    if (!(await canViewPrRef(target))) {
+      return {
+        target,
+        nodes: [],
+        links: [],
+        decisions: [],
+        summary: `Pull request ${target} was not found or is not visible to you.`,
+      };
+    }
     const prRef: EntityRef = { kind: 'pr', id: target };
     addNode(nodes, prRef);
     const [findings, storedLinks] = await Promise.all([
@@ -137,6 +161,7 @@ export async function buildWhyChain(rawTarget: string, opts: { asUser?: boolean 
       if (ctx?.prUrl) prRef.url = ctx.prUrl;
       if (ctx?.prTitle) prRef.title = ctx.prTitle;
       for (const k of ctx?.jiraKeys ?? []) {
+        if (useUser && !(await getIssue(k, true))) continue;
         const issueRef: EntityRef = { kind: 'issue', id: k };
         addNode(nodes, issueRef);
         addLink(links, seenLinks, { from: prRef, to: issueRef, relation: 'references', source: 'derived' });
@@ -176,6 +201,7 @@ export async function buildWhyChain(rawTarget: string, opts: { asUser?: boolean 
   for (const rf of relatedFindings) {
     const ctx = parseContext(rf.context);
     if (rf.target_type === 'bitbucket-pr') {
+      if (!(await canViewPrRef(rf.target_id))) continue;
       const prRef: EntityRef = {
         kind: 'pr',
         id: rf.target_id,

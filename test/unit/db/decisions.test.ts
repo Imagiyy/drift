@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
+import { pruneOldAudits } from '../../../src/db/repo/audit';
 import { decisionIdFor, replacePageDecisions } from '../../../src/db/repo/decisions';
+import { claimFinding, reportedDecisionIds, resolveObsoleteOpenFindings } from '../../../src/db/repo/findings';
 import { ensureSchema, resetSchemaCache } from '../../../src/db/schema';
 import { mockGetAppContext, mockMigrationRunner, mockPrepare } from '../../helpers/forgeMocks';
 
@@ -14,6 +16,37 @@ describe('schema isolation across Forge installations', () => {
     mockGetAppContext.mockReturnValue({ installationAri: { installationId: 'install-site-b' } });
     await ensureSchema();
     expect(mockMigrationRunner.run).toHaveBeenCalledTimes(2);
+  });
+
+  it('skips DDL migrationRunner.run() when SELECT name FROM __migrations shows all migrations applied', async () => {
+    resetSchemaCache();
+    mockGetAppContext.mockReturnValue({ installationAri: { installationId: 'install-warm' } });
+    const allMigrations = [
+      'v001_pages',
+      'v002_decisions',
+      'v003_findings',
+      'v004_settings',
+      'v005_audit',
+      'v007_decisions_lifecycle',
+      'v008_issue_checks',
+      'v009_findings_context',
+      'v009b_findings_target_status_idx',
+      'v006_links',
+      'v010_pages_team',
+      'v011_settings_stale_project',
+      'v012_issue_checks_coverage',
+    ];
+    mockPrepare.mockImplementation((query = '') => {
+      const bound = {
+        execute: vi.fn(async () =>
+          query.includes('FROM __migrations') ? { rows: allMigrations.map((name) => ({ name })) } : { rows: [] },
+        ),
+      };
+      return { bindParams: vi.fn(() => bound), execute: bound.execute };
+    });
+
+    await ensureSchema();
+    expect(mockMigrationRunner.run).not.toHaveBeenCalled();
   });
 });
 
@@ -109,5 +142,57 @@ describe('decision repository deterministic IDs and upserts', () => {
     const clearStaleCall = executed.find((e) => e.query.includes("status = 'active'"));
     expect(clearStaleCall?.query).toContain("AND status = 'possibly_stale'");
     expect(clearStaleCall?.args).toEqual(['p-1']);
+  });
+
+  it('reopens auto-recheck findings in claimFinding while preserving user dismissals and pruning old bridge audits', async () => {
+    const queries: Array<{ query: string; args: unknown[] }> = [];
+    mockPrepare.mockImplementation((query = '') => {
+      const bound = {
+        execute: vi.fn(async () => {
+          if (query.includes('INSERT IGNORE INTO findings')) return { rows: { affectedRows: 0 } };
+          if (query.includes('UPDATE findings')) return { rows: { affectedRows: 1 } };
+          if (query.includes('DELETE FROM audit')) return { rows: { affectedRows: 3 } };
+          if (query.includes('SELECT decision_id FROM findings')) return { rows: [{ decision_id: 'd-kept' }] };
+          return { rows: [] };
+        }),
+      };
+      return {
+        bindParams: vi.fn((...args: unknown[]) => {
+          queries.push({ query, args });
+          return bound;
+        }),
+        execute: bound.execute,
+      };
+    });
+
+    const claimed = await claimFinding({
+      target_type: 'jira',
+      target_id: 'PAY-1',
+      decision_id: 'd-1',
+      decision_statement: 'No direct calls',
+      verdict: 'conflict',
+      explanation: 'Direct HTTP call returns',
+      suggestion: 'Use Kafka',
+      confidence: 0.9,
+    });
+    expect(claimed.claimed).toBe(true);
+    const reopenQuery = queries.find(
+      (q) => q.query.includes("resolved_by = 'auto-recheck'") && q.query.includes('UPDATE findings'),
+    );
+    expect(reopenQuery).toBeDefined();
+
+    await resolveObsoleteOpenFindings('bitbucket-pr', 'ws/repo#1', ['d-keep']);
+    const autoResolve = queries.find((q) => q.query.includes("SET status = 'resolved', resolved_by = 'auto-recheck'"));
+    expect(autoResolve?.query).toContain('decision_id NOT IN (?)');
+    expect(autoResolve?.args).toEqual(['bitbucket-pr', 'ws/repo#1', 'd-keep']);
+
+    const reported = await reportedDecisionIds('jira', 'PAY-1');
+    expect(reported.has('d-kept')).toBe(true);
+    expect(queries.some((q) => q.query.includes("NOT (status = 'resolved' AND resolved_by = 'auto-recheck')"))).toBe(
+      true,
+    );
+
+    const pruned = await pruneOldAudits('bridge.webhook_seen', '2026-12-17 00:00:00');
+    expect(pruned).toBe(3);
   });
 });

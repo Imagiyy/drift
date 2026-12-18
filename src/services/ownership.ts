@@ -1,7 +1,7 @@
 import { queryUserTeamsViaTwg } from '../atlassian/teamworkGraph';
 import { getUserProfile } from '../atlassian/users';
 import * as repo from '../db/repo';
-import type { OwnershipInfo, Team } from '../types/graph';
+import type { Owner, OwnershipInfo, Team } from '../types/graph';
 
 /**
  * Resolve page owner and team (`page -> owner -> team`) via Teamwork Graph when
@@ -9,12 +9,20 @@ import type { OwnershipInfo, Team } from '../types/graph';
  */
 export async function resolvePageOwnership(
   pageId: string,
-  opts: { useTwg?: boolean; refresh?: boolean } = {},
+  opts: { useTwg?: boolean; refresh?: boolean; userCache?: Map<string, Owner | undefined> } = {},
 ): Promise<OwnershipInfo | undefined> {
   const page = await repo.getPage(pageId);
   if (!page) return undefined;
 
-  const owner = page.owner_account_id ? await getUserProfile(page.owner_account_id) : undefined;
+  let owner: Owner | undefined;
+  if (page.owner_account_id) {
+    if (opts.userCache?.has(page.owner_account_id)) {
+      owner = opts.userCache.get(page.owner_account_id);
+    } else {
+      owner = await getUserProfile(page.owner_account_id);
+      opts.userCache?.set(page.owner_account_id, owner);
+    }
+  }
   const links = await repo.listLinksForEntity('page', pageId);
   const cachedTeamLink = links.find((l) => l.relation === 'owned_by_team' && l.to.kind === 'team');
 

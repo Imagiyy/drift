@@ -1,5 +1,5 @@
 import { getAppContext } from '@forge/api';
-import { migrationRunner } from '@forge/sql';
+import { migrationRunner, sql } from '@forge/sql';
 import { log } from '../lib/log';
 
 /**
@@ -171,20 +171,33 @@ export function resetSchemaCache(): void {
   readyByInstall.clear();
 }
 
+async function ensureMigrated(): Promise<void> {
+  try {
+    // Probe via standard SELECT (/api/v1/execute, 150 req/s) so already-migrated cold
+    // containers avoid consuming Forge SQL's 25 DDL/min quota on migrationRunner.run().
+    const r = await sql.prepare<{ name: string }>('SELECT name FROM __migrations').execute();
+    const applied = new Set(r.rows.map((row) => row.name));
+    if (MIGRATIONS.every(([name]) => applied.has(name))) return;
+  } catch {
+    // __migrations doesn't exist yet on a fresh install; run full migrations below.
+  }
+  await runMigrations();
+}
+
 /**
  * Memoised per `installationId` (never globally across customer sites) so warm
- * containers avoid repeating DDL checks without leaking migration state across tenants.
+ * containers avoid repeating checks without leaking migration state across tenants.
  */
 export function ensureSchema(): Promise<void> {
   const key = currentInstallKey();
   if (!key) {
-    return runMigrations().then(() => undefined);
+    return ensureMigrated();
   }
   const existing = readyByInstall.get(key);
   if (existing) return existing;
   if (readyByInstall.size >= MAX_CACHED_INSTALLS) readyByInstall.clear();
 
-  const ready = runMigrations().then(
+  const ready = ensureMigrated().then(
     () => undefined,
     (e) => {
       readyByInstall.delete(key);

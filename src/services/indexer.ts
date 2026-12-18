@@ -1,7 +1,7 @@
 import { getPage as fetchPage } from '../atlassian/confluence';
 import { CONFIG } from '../config';
 import * as repo from '../db/repo';
-import { chunkStorage } from '../lib/chunk';
+import { chunkStorage, chunkText } from '../lib/chunk';
 import { hash, normalizeStatementKey, quoteAppearsIn, storageToText } from '../lib/text';
 import { errMessage, log } from '../lib/log';
 import { completeJson } from '../llm/client';
@@ -11,6 +11,7 @@ import { getSettings } from './settings';
 import { syncPageByline } from './staleness';
 import { detectAndMarkSupersessions } from './supersession';
 import type { DecisionSourceKind, IndexOutcome } from '../types/decision';
+import type { Settings } from '../types/settings';
 
 export type { IndexOutcome };
 
@@ -55,11 +56,13 @@ export async function indexDocument(input: {
   sourceKind?: DecisionSourceKind;
   detectSupersession?: boolean;
   clearStale?: boolean;
+  force?: boolean;
+  settings?: Settings;
 }): Promise<IndexOutcome> {
-  const settings = await getSettings();
+  const settings = input.settings ?? (await getSettings());
   const contentHash = hash(`${input.title}\n${input.plainText}`);
   const existing = await repo.getPage(input.pageId);
-  if (existing?.content_hash === contentHash && !input.clearStale) return { status: 'unchanged' };
+  if (existing?.content_hash === contentHash && !input.clearStale && !input.force) return { status: 'unchanged' };
 
   const meta = {
     page_id: input.pageId,
@@ -74,10 +77,16 @@ export async function indexDocument(input: {
 
   if (input.plainText.length < 80) {
     await repo.replacePageDecisions(meta, [], { clearAllStale: input.clearStale });
+    if ((input.sourceKind ?? 'confluence') === 'confluence') {
+      await syncPageByline(input.pageId);
+    }
     return { status: 'empty' };
   }
 
-  const chunks = chunkStorage(input.chunkInput, CONFIG.maxPageChars);
+  const chunks =
+    (input.sourceKind ?? 'confluence') === 'repo'
+      ? chunkText(input.chunkInput, CONFIG.maxPageChars)
+      : chunkStorage(input.chunkInput, CONFIG.maxPageChars);
   const rawDecisions: unknown[] = [];
   for (let i = 0; i < chunks.length; i++) {
     const chunk = chunks[i]!;
@@ -118,7 +127,10 @@ export async function indexDocument(input: {
   return { status: 'indexed', decisions: kept.length, rejected };
 }
 
-export async function indexPage(pageId: string, opts: { clearStale?: boolean } = {}): Promise<IndexOutcome> {
+export async function indexPage(
+  pageId: string,
+  opts: { clearStale?: boolean; force?: boolean } = {},
+): Promise<IndexOutcome> {
   const page = await fetchPage(pageId);
   if (!page) {
     await repo.deletePage(pageId);
@@ -144,5 +156,7 @@ export async function indexPage(pageId: string, opts: { clearStale?: boolean } =
     sourceKind: 'confluence',
     detectSupersession: true,
     clearStale: opts.clearStale,
+    force: opts.force,
+    settings,
   });
 }
