@@ -36,7 +36,7 @@ function SettingsApp() {
   const [extractModel, setExtractModel] = useState('claude-haiku-5-5');
   const [checkModel, setCheckModel] = useState('claude-sonnet-5-5');
   const [staleTaskProjectKey, setStaleTaskProjectKey] = useState('');
-  const [spaceToIndex, setSpaceToIndex] = useState('ENG');
+  const [spaceToIndex, setSpaceToIndex] = useState('');
 
   const load = async () => {
     setLoading(true);
@@ -51,6 +51,7 @@ function SettingsApp() {
       setExtractModel(res.settings.extractModel);
       setCheckModel(res.settings.checkModel);
       setStaleTaskProjectKey(res.settings.staleTaskProjectKey ?? '');
+      setSpaceToIndex((prev) => prev || (res.spaces[0]?.key ?? ''));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {

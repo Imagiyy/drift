@@ -61,7 +61,13 @@ function DashboardApp() {
         `Queued ${res.queuedPages} page${res.queuedPages === 1 ? '' : 's'} from ${res.spaces.join(', ')}. Extracting decisions in the background...`,
       );
       setShowIndexer(false);
-      pollTimers.current = [setTimeout(() => void reload(), 5000), setTimeout(() => void reload(), 12000)];
+      for (const timer of pollTimers.current) clearTimeout(timer);
+      pollTimers.current = [
+        setTimeout(() => void reload(), 5000),
+        setTimeout(() => {
+          void reload().finally(() => setNotice(undefined));
+        }, 12000),
+      ];
     } catch (e) {
       setActionError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -89,7 +95,7 @@ function DashboardApp() {
       <Heading as="h3">Pick Confluence spaces to index</Heading>
       {spaces.length > 0 ? (
         <Stack space="space.050">
-          {spaces.slice(0, 12).map((s) => (
+          {spaces.map((s) => (
             <Checkbox
               key={s.id}
               label={`${s.name} (${s.key})`}
