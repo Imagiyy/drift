@@ -16,8 +16,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Phase 7 (Quality, Security, Cost & Observability):** Stateful integration & 200/100 load sanity tests (`test/integration/`), `asUser()` space visibility enforcement across Rovo/MCP actions and `index-space`, stateless warm-container cleanup, `docs/SECURITY.md` (FSRT + OpenGrep + npm audit), `docs/COST.md`, health breakdown in `drift-status`, and `.husky/pre-commit`.
 - **Phase 8 (Marketplace, Docs & Release Tooling):** `LICENSE`, `CONTRIBUTING.md`, GitHub templates, `marketplace/` listing/privacy/security drafts, `docs/ARCHITECTURE.md`, `docs/DEMO.md`, `docs/DEVPOST.md`, self-hosted ADRs (`docs/adr/`), `scripts/seed/reset.mjs`, and `scripts/release.mjs`.
 
-## [Unreleased]
-
 ### Fixed
 - Resolved `decision-removed` findings are now re-opened and re-reported when the same decision returns on a page.
 - Out-of-range numeric HTML entities in Confluence storage no longer throw during text conversion.
