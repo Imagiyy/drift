@@ -12,9 +12,10 @@ export interface CommentFinding {
   findingId: string;
 }
 
-const text = (t: string, marks?: object[]) => ({ type: 'text', text: t, ...(marks ? { marks } : {}) });
+const text = (t: string, marks?: object[]) => ({ type: 'text', text: t || ' ', ...(marks ? { marks } : {}) });
 const strong = (t: string) => text(t, [{ type: 'strong' }]);
-const link = (t: string, href: string) => (href ? text(t, [{ type: 'link', attrs: { href } }]) : text(t));
+const link = (t: string, href: string) =>
+  /^https?:\/\//i.test(href) ? text(t, [{ type: 'link', attrs: { href } }]) : text(t);
 const para = (...content: object[]) => ({ type: 'paragraph', content });
 
 export function buildFindingsComment(findings: CommentFinding[]): object {

@@ -31,6 +31,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Excluded `decision-removed` resolved findings from `evaluateStalenessForIssue`, enforced `watchedSpaces` in dashboard `indexSpacesForUser`, and sorted dashboard `openFindings` numerically.
 - Hardened Markdown PR comments against `<!--` markers, unescaped link titles, and non-`http(s)` URLs; fixed `eval/run.ts` live matching to read `decision.decision`; aligned `explainWhy` empty-target guidance with the site app.
 - Hardened `scripts/bridge/sync.mjs` (HTTPS/localhost check, 512 KB cap, JSON check), `scripts/seed/bitbucket.mjs` (safe JSON parse on non-JSON errors), and `scripts/seed/index.mjs` (`encodeURIComponent`).
+- Added `app.compatibility` (`confluence.required: true`, `jira.required: false`) so Confluence and Jira share one installation ID, one Forge SQL database, and one `Drift` Rovo agent (correcting Spike S1 after live verification exposed split DBs and duplicate agents).
+- Added `read:jira-user` scope so owner display names resolve instead of raw `accountId` UUIDs.
+- Hardened `buildFindingsComment` / ADF links to require `http(s)://` URLs and guard empty text nodes.
+- Fixed UI Kit live bugs: uncontrolled dashboard search/manual-space `Textfield`s (stops dropped keystrokes), compact `spaceKey` lozenge, clearing queued notices in issue panel and byline on refresh/poll completion, removing duplicate `Drift Settings` heading, defaulting `spaceToIndex` to first watched space (instead of first site space), and adding `Heading` `size` props.
+- Logged safe truncated GraphQL error codes/messages on `twg.teams.graphql_error` for diagnosis.
 
 ### Changed
 - Added `scripts/forgeLint.mjs` and `npm run lint:manifest`; pre-commit and CI now fail on real lint errors/warnings and allow only a pending major-version approval.

@@ -30,6 +30,25 @@ describe('ADF comment builders', () => {
     expect(json).toContain('86% confidence');
   });
 
+  it('drops non-http(s) URLs and guards empty text nodes so Jira never rejects ADF', () => {
+    const doc = buildFindingsComment([
+      {
+        verdict: 'risk',
+        decisionStatement: 'Safe URL check',
+        explanation: 'Validates href scheme before attaching a link mark.',
+        suggestion: '',
+        confidence: 0.75,
+        pageTitle: 'ADR-009',
+        pageUrl: '/wiki/spaces/ENG/pages/123',
+        sourceQuote: '',
+        findingId: 'f-url',
+      },
+    ]);
+    expect(() => validateAdf(doc as unknown as ADFEntity)).not.toThrow();
+    expect(JSON.stringify(doc)).not.toContain('"type":"link"');
+    expect(JSON.stringify(doc)).not.toContain('"text":""');
+  });
+
   it('buildContextBriefComment and buildDoneConflictPromptComment produce schema-valid ADF', () => {
     const briefDoc = buildContextBriefComment({
       issueKey: 'PAY-10',

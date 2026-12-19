@@ -21,6 +21,7 @@ function DashboardApp() {
   const { data, loading, error, reload } = useResolver<DashboardData>('getDashboardData', {});
   const [selectedSpaces, setSelectedSpaces] = useState<string[]>([]);
   const [manualSpace, setManualSpace] = useState('');
+  const [manualKey, setManualKey] = useState(0);
   const [indexing, setIndexing] = useState(false);
   const [showIndexer, setShowIndexer] = useState(false);
   const [notice, setNotice] = useState<string | undefined>(undefined);
@@ -61,6 +62,8 @@ function DashboardApp() {
         `Queued ${res.queuedPages} page${res.queuedPages === 1 ? '' : 's'} from ${res.spaces.join(', ')}. Extracting decisions in the background...`,
       );
       setShowIndexer(false);
+      setManualSpace('');
+      setManualKey((k) => k + 1);
       for (const timer of pollTimers.current) clearTimeout(timer);
       pollTimers.current = [
         setTimeout(() => void reload(), 5000),
@@ -92,7 +95,9 @@ function DashboardApp() {
 
   const onboardingPicker = (
     <Stack space="space.150">
-      <Heading as="h3">Pick Confluence spaces to index</Heading>
+      <Heading as="h3" size="small">
+        Pick Confluence spaces to index
+      </Heading>
       {spaces.length > 0 ? (
         <Stack space="space.050">
           {spaces.map((s) => (
@@ -109,9 +114,10 @@ function DashboardApp() {
       )}
       <Inline space="space.100" alignBlock="center" shouldWrap>
         <Textfield
+          key={manualKey}
           name="manual-spaces"
           placeholder="Additional space keys (e.g. ENG, ARCH)"
-          value={manualSpace}
+          defaultValue=""
           onChange={(e) => setManualSpace(typeof e.target.value === 'string' ? e.target.value : '')}
         />
         <Button appearance="primary" isDisabled={indexing} onClick={() => void handleIndexSelected()}>
@@ -125,7 +131,9 @@ function DashboardApp() {
     <Stack space="space.250">
       <Inline spread="space-between" alignBlock="center" shouldWrap>
         <Stack space="space.050">
-          <Heading as="h1">Drift Decisions</Heading>
+          <Heading as="h1" size="large">
+            Drift Decisions
+          </Heading>
           <Text>Verified architectural and team decisions indexed from Confluence and synced repositories.</Text>
         </Stack>
         <Inline space="space.100">

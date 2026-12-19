@@ -42,6 +42,8 @@ Strict one-way dependencies keep business logic testable completely offline:
 
 Per [Spike S2](spikes/S2.md), Atlassian Forge forbids mixing Bitbucket workspace scopes and Jira/Confluence site scopes inside one `manifest.yml` (`MANIFEST_INVALID_RULE`). Outbound `fetch()` or dynamic web triggers would also break **Runs on Atlassian**.
 
+For Confluence + Jira on the same site, `manifest.yml` declares `app.compatibility` (`confluence.required: true`, `jira.required: false`) so both products share a **single installation ID**, a **single Forge SQL database**, and a **single `Drift` Rovo agent** (see [Spike S1](spikes/S1.md)).
+
 Therefore, Drift isolates the site app (`manifest.yml`) and the Bitbucket companion app ([`bitbucket/`](../bitbucket/README.md)), with independent Forge SQL installations:
 1. **In-Repo ADR Sync (Option D):** `bitbucket/` reads `docs/decisions/*.md` and `docs/adr/*.md` strictly from the PR's **destination branch** (`read:repository:bitbucket`, never the PR source commit) so unmerged PRs cannot tamper with the rules they are checked against.
 2. **Inbound Static Bridge (`decision-bridge` on `bitbucket/`):** The replay-protected static webtrigger accepts HMAC-SHA256 signed Confluence decision snapshots into Bitbucket's workspace Forge SQL without opening outbound egress.

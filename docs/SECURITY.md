@@ -57,7 +57,7 @@
 - **Prompt injection:** All Confluence storage HTML, Jira issue fields, and Bitbucket PR diffs/titles are XML-tag sanitized (`sanitizePromptText`) and placed inside fenced tags in user messages (never system prompts). Every LLM output is extracted with `extractJson`, schema-validated with Zod (`src/llm/schemas.ts`), checked against verbatim source text (`quoteAppearsIn`) or real decision IDs, and rejected cleanly if invalid.
 - **No data egress / Runs on Atlassian:** Zero `permissions.external` entries and zero `remotes`. All AI inference uses `@forge/llm` (Atlassian-hosted Claude). Inbound `decision-bridge` webtrigger uses `response.type: static` so `manifest.yml` remains eligible for **Runs on Atlassian**.
 - **Minimal scopes:**
-  - Core Jira + Confluence scopes: `read:confluence-content.summary`, `read:page:confluence`, `write:page:confluence` (byline content properties), `read:space:confluence`, `read:jira-work`, `write:jira-work`.
+  - Core Jira + Confluence scopes: `read:confluence-content.summary`, `read:page:confluence`, `write:page:confluence` (byline content properties), `read:space:confluence`, `read:jira-work`, `write:jira-work`, `read:jira-user` (owner display names via `/rest/api/3/user`).
   - Teamwork Graph scopes: `read:graph:user:atlassian`, `read:graph:team:atlassian` (via curated `atlassianUserInTeams` query).
   - Bitbucket workspace scopes are isolated in companion `bitbucket/manifest.template.yml` (`MANIFEST_INVALID_RULE` prevents mixing workspace and site scopes in one manifest).
 - **Secrets & PII hygiene:** Zero secrets, API keys, emails, page bodies, or diffs are written to source files or structured logs (logs record IDs, counts, latencies, and status codes only).

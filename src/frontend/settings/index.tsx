@@ -51,7 +51,7 @@ function SettingsApp() {
       setExtractModel(res.settings.extractModel);
       setCheckModel(res.settings.checkModel);
       setStaleTaskProjectKey(res.settings.staleTaskProjectKey ?? '');
-      setSpaceToIndex((prev) => prev || (res.spaces[0]?.key ?? ''));
+      setSpaceToIndex((prev) => prev || (res.settings.watchedSpaces[0] ?? ''));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -135,7 +135,6 @@ function SettingsApp() {
   return (
     <Stack space="space.250">
       <Stack space="space.050">
-        <Heading as="h1">Drift Settings</Heading>
         <Text>Configure watched Confluence spaces, noise thresholds, comment behavior, and Forge LLM models.</Text>
         {data?.stats ? (
           <Text>{`Current index: ${data.stats.pages} pages · ${data.stats.decisions} decisions · ${data.stats.openFindings} open findings`}</Text>
@@ -157,7 +156,9 @@ function SettingsApp() {
       {data ? (
         <Stack space="space.200">
           <Stack space="space.100">
-            <Heading as="h3">Watched Confluence spaces</Heading>
+            <Heading as="h3" size="small">
+              Watched Confluence spaces
+            </Heading>
             <Text>Leave all unchecked to index pages across every Confluence space Drift can access.</Text>
             {(data.spaces ?? []).map((s) => (
               <Checkbox
@@ -177,7 +178,9 @@ function SettingsApp() {
           </Stack>
 
           <Stack space="space.100">
-            <Heading as="h3">Noise & comment mode</Heading>
+            <Heading as="h3" size="small">
+              Noise & comment mode
+            </Heading>
             <Select
               options={COMMENT_MODE_OPTIONS}
               value={COMMENT_MODE_OPTIONS.find((o) => o.value === commentMode)}
@@ -209,7 +212,9 @@ function SettingsApp() {
           </Stack>
 
           <Stack space="space.100">
-            <Heading as="h3">Atlassian-hosted LLM models</Heading>
+            <Heading as="h3" size="small">
+              Atlassian-hosted LLM models
+            </Heading>
             <Inline space="space.200" shouldWrap>
               <Stack space="space.050">
                 <Text>Extraction & summary model</Text>
@@ -237,7 +242,9 @@ function SettingsApp() {
           </Stack>
 
           <Stack space="space.100">
-            <Heading as="h3">Default Jira project for stale-decision tasks</Heading>
+            <Heading as="h3" size="small">
+              Default Jira project for stale-decision tasks
+            </Heading>
             <Select
               options={projectOptions}
               value={projectOptions.find((o) => o.value === staleTaskProjectKey) ?? projectOptions[0]}
@@ -255,7 +262,9 @@ function SettingsApp() {
           </Inline>
 
           <Stack space="space.100">
-            <Heading as="h3">Index a Confluence space</Heading>
+            <Heading as="h3" size="small">
+              Index a Confluence space
+            </Heading>
             <Inline space="space.100" alignBlock="center" shouldWrap>
               <Textfield
                 name="index-space-key"

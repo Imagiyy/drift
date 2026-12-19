@@ -66,7 +66,11 @@ export function DecisionTable({ decisions }: { decisions: DashboardDecisionRow[]
             ) : (
               <Text>{d.pageTitle}</Text>
             )}
-            {d.spaceKey ? <Lozenge appearance="default">{d.spaceKey}</Lozenge> : null}
+            {d.spaceKey ? (
+              <Inline>
+                <Lozenge appearance="default">{d.spaceKey}</Lozenge>
+              </Inline>
+            ) : null}
           </Stack>
         ),
       },
@@ -103,7 +107,7 @@ export function DecisionTable({ decisions }: { decisions: DashboardDecisionRow[]
         <Textfield
           name="search-decisions"
           placeholder="Search decisions, quotes, pages, scopes, or owners..."
-          value={query}
+          defaultValue=""
           onChange={(e) => setQuery(typeof e.target.value === 'string' ? e.target.value : '')}
         />
         <Select

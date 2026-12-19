@@ -53,7 +53,12 @@ function BylinePopupApp() {
     try {
       await invoke('reindexPage', { pageId, clearStale });
       setNotice('Re-index queued. Refreshing automatically in a few seconds...');
-      pollTimers.current = [setTimeout(() => void reload(), 4000), setTimeout(() => void reload(), 10000)];
+      pollTimers.current = [
+        setTimeout(() => void reload(), 4000),
+        setTimeout(() => {
+          void reload().finally(() => setNotice(undefined));
+        }, 10000),
+      ];
     } catch (e) {
       setActionError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -79,7 +84,14 @@ function BylinePopupApp() {
           {staleCount > 0 ? ` · ${staleCount} possibly stale` : ''}
         </Text>
         <Inline space="space.100">
-          <Button appearance="subtle" isDisabled={loading} onClick={() => void reload()}>
+          <Button
+            appearance="subtle"
+            isDisabled={loading}
+            onClick={() => {
+              setNotice(undefined);
+              void reload();
+            }}
+          >
             Refresh
           </Button>
           <Button appearance="primary" isDisabled={queueing} onClick={() => void handleReindex(staleCount > 0)}>

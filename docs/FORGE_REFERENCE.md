@@ -75,7 +75,7 @@ await migrationRunner.enqueue('v001_x', DDL).enqueue('v002_y', DDL).run();      
 ```
 - Limits per installation: 1 GiB in production (256 MiB staging, 128 MiB dev); 200 tables; 150 DML requests/sec; 25 DDL/min; row ≤ 6 MiB; request ≤ 1 MiB; response ≤ 4 MiB; memory 16 MiB per query; timeouts SELECT 5 s, DML 10 s, DDL 20 s.
 - **No foreign keys. One statement per query.** Dates come back as strings. Blocked statements raise `SQL_POLICY_VIOLATION`. Avoid bound `?` parameters in `LIMIT ?` clauses (Forge SQL's prepared-statement engine can throw `Unknown SQL execution error`); validate and clamp an integer literal `LIMIT ${safeLimit}` instead.
-- Storage is per **installation**. **Confluence and Jira installs on one site share Forge SQL** (verified in [Spike S1](spikes/S1.md)). A Bitbucket workspace install is a separate installation (spike S2).
+- Storage is per **installation**. **Confluence and Jira only share Forge SQL when `app.compatibility` is declared in `manifest.yml`** (verified and corrected in [Spike S1](spikes/S1.md)); separate single-product installs get isolated DBs and duplicate `rovo:agent` accounts. A Bitbucket workspace install is a separate installation (spike S2).
 
 ## Triggers
 ```yaml
@@ -137,7 +137,7 @@ await api.asUser().requestJira(…);           // act as the current user (permi
 await api.asApp().requestBitbucket(route`/2.0/repositories/${ws}/${repo}/pullrequests/${id}/diff`);  // UNVERIFIED path (S3)
 ```
 - Always use the `route` tagged template (it escapes parameters). `assumeTrustedRoute(path)` is only for Atlassian-issued `next` links.
-- Scopes we use now: `read:confluence-content.summary`, `read:page:confluence`, `read:space:confluence`, `read:jira-work`, `write:jira-work`.
+- Scopes we use now: `read:confluence-content.summary`, `read:page:confluence`, `write:page:confluence`, `read:space:confluence`, `read:jira-work`, `write:jira-work`, `read:jira-user` (needed for `GET /rest/api/3/user?accountId=...` display names), `read:graph:user:atlassian`, `read:graph:team:atlassian`.
 
 ## UI Kit (Phases 3/5/6): to verify when building
 - Frontend modules use `render: native` with a `resource` pointing at a `.tsx` entry; the backend uses `@forge/resolver` (`resolver.define('name', fn)`) and the frontend calls `invoke('name', payload)` from `@forge/bridge`. Components come from `@forge/react`. **Check the exact module props** (`jira:issuePanel`, `confluence:contentBylineItem`, `confluence:globalPage`, `jira:adminPage`) in the manifest reference before use.

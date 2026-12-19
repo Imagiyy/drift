@@ -72,7 +72,12 @@ function IssuePanelApp() {
     try {
       await invoke('recheck', { issueKey });
       setNotice('Re-check queued. Refreshing automatically in a few seconds...');
-      pollTimers.current = [setTimeout(() => void reload(), 4000), setTimeout(() => void reload(), 10000)];
+      pollTimers.current = [
+        setTimeout(() => void reload(), 4000),
+        setTimeout(() => {
+          void reload().finally(() => setNotice(undefined));
+        }, 10000),
+      ];
     } catch (e) {
       setActionError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -92,7 +97,14 @@ function IssuePanelApp() {
       <Inline spread="space-between" alignBlock="center">
         <Text>{openCount > 0 ? `${openCount} open finding${openCount > 1 ? 's' : ''}` : 'No open findings'}</Text>
         <Inline space="space.100">
-          <Button appearance="subtle" isDisabled={loading} onClick={() => void reload()}>
+          <Button
+            appearance="subtle"
+            isDisabled={loading}
+            onClick={() => {
+              setNotice(undefined);
+              void reload();
+            }}
+          >
             Refresh
           </Button>
           <Button appearance="primary" isDisabled={rechecking} onClick={() => void handleRecheck()}>

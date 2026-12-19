@@ -17,7 +17,9 @@ export function KpiTiles({ metrics }: { metrics: DashboardMetrics }) {
       <Box xcss={tileStyle}>
         <Stack space="space.050">
           <Text>Active decisions</Text>
-          <Heading as="h2">{String(metrics.activeDecisions)}</Heading>
+          <Heading as="h2" size="large">
+            {String(metrics.activeDecisions)}
+          </Heading>
           <Lozenge appearance="default">{`${metrics.pages} page${metrics.pages === 1 ? '' : 's'} indexed`}</Lozenge>
         </Stack>
       </Box>
@@ -25,7 +27,9 @@ export function KpiTiles({ metrics }: { metrics: DashboardMetrics }) {
       <Box xcss={tileStyle}>
         <Stack space="space.050">
           <Text>Open conflicts</Text>
-          <Heading as="h2">{String(metrics.openConflicts)}</Heading>
+          <Heading as="h2" size="large">
+            {String(metrics.openConflicts)}
+          </Heading>
           <Lozenge appearance={metrics.openConflicts > 0 ? 'removed' : 'success'}>
             {`${metrics.openFindings} total open finding${metrics.openFindings === 1 ? '' : 's'}`}
           </Lozenge>
@@ -35,7 +39,9 @@ export function KpiTiles({ metrics }: { metrics: DashboardMetrics }) {
       <Box xcss={tileStyle}>
         <Stack space="space.050">
           <Text>Possibly stale</Text>
-          <Heading as="h2">{String(metrics.staleDecisions)}</Heading>
+          <Heading as="h2" size="large">
+            {String(metrics.staleDecisions)}
+          </Heading>
           <Lozenge appearance={metrics.staleDecisions > 0 ? 'moved' : 'success'}>
             {`${metrics.supersededDecisions} superseded`}
           </Lozenge>
@@ -45,7 +51,9 @@ export function KpiTiles({ metrics }: { metrics: DashboardMetrics }) {
       <Box xcss={tileStyle}>
         <Stack space="space.050">
           <Text>Dismissal rate</Text>
-          <Heading as="h2">{dismissalPct}</Heading>
+          <Heading as="h2" size="large">
+            {dismissalPct}
+          </Heading>
           <Lozenge appearance="inprogress">
             {`${metrics.dismissedFindings} dismissed / ${metrics.totalFindings} total`}
           </Lozenge>

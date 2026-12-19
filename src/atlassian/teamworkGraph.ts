@@ -13,7 +13,7 @@ interface TwgUserTeamsResponse {
       }>;
     };
   };
-  errors?: Array<{ message?: string }>;
+  errors?: Array<{ message?: string; extensions?: { code?: string } }>;
 }
 
 const USER_TEAMS_QUERY = `
@@ -48,7 +48,13 @@ export async function queryUserTeamsViaTwg(accountId: string): Promise<Team[]> {
     }
     const json = (await res.json()) as TwgUserTeamsResponse;
     if (json.errors?.length) {
-      log.warn('twg.teams.graphql_error', { count: json.errors.length });
+      log.warn('twg.teams.graphql_error', {
+        count: json.errors.length,
+        errors: json.errors.slice(0, 3).map((err) => ({
+          code: err.extensions?.code ?? '',
+          message: (err.message ?? '').slice(0, 160),
+        })),
+      });
       return [];
     }
 
