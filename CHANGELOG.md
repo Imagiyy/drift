@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Hardened `buildFindingsComment` / ADF links to require `http(s)://` URLs and guard empty text nodes.
 - Fixed UI Kit live bugs: uncontrolled dashboard search/manual-space `Textfield`s (stops dropped keystrokes), compact `spaceKey` lozenge, clearing queued notices in issue panel and byline on refresh/poll completion, removing duplicate `Drift Settings` heading, defaulting `spaceToIndex` to first watched space (instead of first site space), and adding `Heading` `size` props.
 - Logged safe truncated GraphQL error codes/messages on `twg.teams.graphql_error` for diagnosis.
+- Renamed Teamwork Graph operation from `UserTeamsQuery` to `drift_userTeams` to satisfy Atlassian's `[company]_[operation]` operation-name requirement.
 
 ### Changed
 - Added `scripts/forgeLint.mjs` and `npm run lint:manifest`; pre-commit and CI now fail on real lint errors/warnings and allow only a pending major-version approval.

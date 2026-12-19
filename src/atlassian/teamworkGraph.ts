@@ -17,7 +17,7 @@ interface TwgUserTeamsResponse {
 }
 
 const USER_TEAMS_QUERY = `
-  query UserTeamsQuery($userId: ID!) {
+  query drift_userTeams($userId: ID!) {
     atlassianUserInTeams(userId: $userId, first: 20) {
       edges {
         node {

@@ -142,8 +142,10 @@ await api.asApp().requestBitbucket(route`/2.0/repositories/${ws}/${repo}/pullreq
 ## UI Kit (Phases 3/5/6): to verify when building
 - Frontend modules use `render: native` with a `resource` pointing at a `.tsx` entry; the backend uses `@forge/resolver` (`resolver.define('name', fn)`) and the frontend calls `invoke('name', payload)` from `@forge/bridge`. Components come from `@forge/react`. **Check the exact module props** (`jira:issuePanel`, `confluence:contentBylineItem`, `confluence:globalPage`, `jira:adminPage`) in the manifest reference before use.
 
-## Teamwork Graph (Phase 5): to verify
-- Spike S5 decides between the Teamwork Graph API (Forge-available queries, scopes) and REST fallbacks (Confluence page `ownerId`, Jira issue links, the Teams API). Don't assume a package name or API without checking the docs.
+## Teamwork Graph (Phase 5): verified live (`v4.1.0`)
+- `api.asUser().requestTeamworkGraph(query, variables)` is exposed on **user context only** (`api.asApp()` does not expose it). Minimal scopes used: `read:graph:user:atlassian`, `read:graph:team:atlassian`.
+- GraphQL operation names **must** follow `[company]_[operation]` (`company >= 3 chars`, `operation >= 4 chars`, max length 100), e.g. `query drift_userTeams($userId: ID!)`. Plain names like `UserTeamsQuery` fail with a GraphQL validation error.
+- See `docs/spikes/S5.md` and `src/atlassian/teamworkGraph.ts`. Headless consumers fall back to REST + cached SQL links (`v006_links`, `v010_pages_team`).
 
 ## Useful CLI
 `forge lint` · `npm run lint:manifest` (tolerates only a pending major-version approval) · `forge deploy -e development|staging|production` · `forge deploy --approve MAJOR_VERSION_RULE` · `forge install --product jira|confluence|bitbucket --site <site>` · `forge install list` · `forge tunnel` · `forge logs -e development -n 100` · `forge variables set [--encrypt] KEY value` · `forge eligibility` (Runs on Atlassian check) · `forge settings set usage-analytics false`

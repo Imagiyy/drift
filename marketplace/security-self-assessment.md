@@ -4,7 +4,7 @@ This summary captures security controls verified against the codebase in [`docs/
 
 | Control Domain | Status | Evidence in Drift |
 |---|---|---|
-| **Runtime & Egress** | Verified (`Runs on Atlassian`) | `nodejs22.x` Forge runtime; zero `permissions.external` entries; zero `remotes`; no inbound webtrigger in site `manifest.yml` (static `decision-bridge` isolated to `bitbucket/` companion app); `forge eligibility -e development` passed (`3.0.0`). |
+| **Runtime & Egress** | Verified (`Runs on Atlassian`) | `nodejs22.x` Forge runtime; zero `permissions.external` entries; zero `remotes`; no inbound webtrigger in site `manifest.yml` (static `decision-bridge` isolated to `bitbucket/` companion app); `forge eligibility -e development` passed (`4.1.0`). |
 | **Authentication & Object-Level AuthZ** | Verified | Fail-closed Confluence space + page-level `asUser()` checks (`src/services/visibility.ts`) across resolvers and Rovo/MCP tools; `dismiss-finding` enforces `asUser()` on Jira/Bitbucket PR targets; `settings` resolver enforces Jira `ADMINISTER`. |
 | **Webtrigger Security** | Verified | `decision-bridge` webtrigger (isolated to `bitbucket/` companion app) enforces fail-closed HMAC-SHA256 (`crypto.timingSafeEqual`), 300 s timestamp window, and SQL signature replay protection (`claimAudit`). |
 | **SQL Injection Prevention** | Verified | All Forge SQL queries in `src/db/repo/*` use `sql.prepare(...).bindParams(...)` parameter binding; numeric `LIMIT` bounds are integer-clamped. |

@@ -66,6 +66,7 @@ describe('ownership service (Teamwork Graph + REST fallback)', () => {
 
     const own = await resolvePageOwnership('p-1', { useTwg: true });
     expect(twgQuery).toContain('atlassianUserInTeams');
+    expect(twgQuery).toMatch(/query\s+[a-z]{3,}_[a-zA-Z]{4,}\b/);
     expect(twgQuery).not.toContain('cypherQuery');
     expect(own).toEqual({
       pageId: 'p-1',

@@ -28,7 +28,7 @@ Built natively on **Atlassian Forge** (`nodejs22.x`), Forge SQL (MySQL `v001`–
 | **Assignable Agent** | `avi:jira:assigned:issue` trigger in `src/handlers/triggers/jira.ts`, `brief` consumer & `context-brief` action |
 | **MCP Server** | `rovo:mcp` (`drift-mcp`) in `manifest.yml`, `get-context` & 6 read-only tools, `docs/CODING_AGENTS.md` |
 | **Teamwork Graph API** | `src/atlassian/teamworkGraph.ts`, `src/services/ownership.ts`, `src/services/whyChain.ts`, `v006_links` & `v010_pages_team`, `docs/spikes/S5.md` |
-| **Marketplace / Runs on Atlassian** | Zero egress (`forge eligibility` passed on `3.0.0`), `marketplace/{listing,privacy-policy,security-self-assessment}.md`, `docs/SECURITY.md` |
+| **Marketplace / Runs on Atlassian** | Zero egress (`forge eligibility` passed on `4.1.0`), `marketplace/{listing,privacy-policy,security-self-assessment}.md`, `docs/SECURITY.md` |
 
 ## What's Next
 - Expand online `--live` evaluation benchmark via Forge tunnel against multi-repo ADRs.
