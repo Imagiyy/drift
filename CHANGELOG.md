@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-20
+
 ### Added
 - **Phase 1–2 (Core Engine & Hardening):** Offline evaluation harness (`eval/run.ts`), expanded golden set (15 pages, 25 issues), heading-aware page chunking (`src/lib/chunk.ts`), automatic supersession (`src/services/supersession.ts`), settings & audit repositories (`v004`, `v005`, `v007`, `v008`), atomic claim-first idempotency, and `source_quote`-keyed deterministic decision IDs.
 - **Phase 3 (Jira Experience & Assignable Agent):** UI Kit Jira issue panel (`jira:issuePanel`) with Dismiss/Resolve and auto-polling Re-check, `panel-only` comment mode, Done-transition decision-update prompt, assignable Rovo agent (`avi:jira:assigned:issue` -> `context-brief` + brief comment), and Rovo prompt v2.
@@ -46,6 +48,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Pinned transitive `prosemirror-view` to `1.44.4` via `overrides`; `npm audit --omit=dev` now reports 0 vulnerabilities.
 - Live eval now matches the expected decision by id, statement, or quote instead of counting any finding.
 - Docs: removed real tenant identifiers, corrected PR/assignable-agent claims, documented Forge env vars, and added `bitbucket/manifest.yml` to `.gitignore`.
+- Release: deployed Drift `2.0.0` to Forge `production` (verified Runs on Atlassian eligible), staged 5 screenshots under `marketplace/screenshots/`, updated `docs/DEVPOST.md`, and tagged `v1.0.0`.
 
 ## [0.1.0] - 2026-12-16
 

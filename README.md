@@ -28,7 +28,7 @@ Drift is built on Atlassian Forge and uses Atlassian-hosted LLMs, so no data lea
 | Teamwork Graph ownership and the why-chain | ✅ built (`ownership.ts`, `whyChain.ts`, `explain-why` for Jira issues/files/decisions, `links` cache + REST fallback) |
 | Stale-doc detection + owner tasks + Confluence byline | ✅ built (`staleness.ts`: Jira Done → owner task + Confluence byline; Bitbucket merged PR → workspace SQL stale + PR comment) |
 | Decision registry dashboard, settings, onboarding | ✅ built (`confluence:globalPage` dashboard + KPIs + table + onboarding, `jira:adminPage` settings) |
-| Security/cost review, Marketplace listing | ✅ Security (`docs/SECURITY.md`), Cost (`docs/COST.md`), Marketplace & Devpost drafts ready · live video/deploy pending |
+| Security/cost review, Marketplace listing | ✅ Security (`docs/SECURITY.md`), Cost (`docs/COST.md`), production `2.0.0` deployed (`Runs on Atlassian`), Marketplace & Devpost drafts ready · browser Sharing link / YouTube / Marketplace submit pending |
 
 The full plan is in [`docs/PLAN.md`](docs/PLAN.md).
 

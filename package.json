@@ -1,6 +1,6 @@
 {
   "name": "drift",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Drift: catches work that contradicts your team's documented decisions. Atlassian Forge app (Confluence + Jira + Rovo + MCP).",
   "scripts": {
     "typecheck": "tsc --noEmit",
